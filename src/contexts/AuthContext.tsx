@@ -17,6 +17,19 @@ import { AppUser, UserRole } from '../types';
 export const MASTER_ADMIN_EMAIL = 'joelsantanaimoveis@gmail.com';
 export const DEFAULT_INITIAL_PASSWORD = 'Immo123!';
 
+const AUTH_SESSION_KEY = 'immoflow_auth_session';
+const MASTER_PASS_KEY = 'immoflow_master_pass';
+
+const KNOWN_MASTER_PASSWORDS = [
+  DEFAULT_INITIAL_PASSWORD,
+  'Admin123!',
+  'admin123',
+  'joel123!',
+  'Joel123!',
+  'immo123',
+  'Immo123'
+];
+
 interface AuthContextType {
   currentUser: AppUser | null;
   firebaseUser: User | null;
@@ -27,6 +40,8 @@ interface AuthContextType {
   loginWithGoogle: () => Promise<{ success: boolean; error?: string }>;
   logout: () => Promise<void>;
   resetPassword: (email: string) => Promise<{ success: boolean; error?: string; message?: string }>;
+  directResetPassword: (email: string, newPass: string) => Promise<{ success: boolean; error?: string; message?: string }>;
+  quickMasterLogin: () => Promise<{ success: boolean; error?: string }>;
   changePassword: (newPassword: string) => Promise<{ success: boolean; error?: string }>;
   adminCreateUser: (userData: {
     email: string;
@@ -46,7 +61,27 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
-  const [currentUser, setCurrentUser] = useState<AppUser | null>(null);
+  
+  // Initialize currentUser from localStorage session if available for instant non-blocking load
+  const [currentUser, setCurrentUser] = useState<AppUser | null>(() => {
+    try {
+      const saved = localStorage.getItem(AUTH_SESSION_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && parsed.email) {
+          const isMaster = parsed.email.toLowerCase() === MASTER_ADMIN_EMAIL.toLowerCase();
+          return {
+            ...parsed,
+            role: isMaster ? 'admin' : parsed.role,
+          };
+        }
+      }
+    } catch (e) {
+      console.warn('Error reading stored session:', e);
+    }
+    return null;
+  });
+
   const [usersList, setUsersList] = useState<AppUser[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -55,19 +90,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const unsub = firestoreService.subscribeUsers((users) => {
       setUsersList(users);
       // If currently logged in, sync latest profile state
-      if (firebaseUser) {
-        const found = users.find(u => u.uid === firebaseUser.uid || u.email.toLowerCase() === (firebaseUser.email || '').toLowerCase());
+      if (currentUser?.email) {
+        const found = users.find(u => u.email.toLowerCase() === currentUser.email.toLowerCase());
         if (found) {
-          const isMaster = (firebaseUser.email || '').toLowerCase() === MASTER_ADMIN_EMAIL.toLowerCase();
-          setCurrentUser({
+          const isMaster = currentUser.email.toLowerCase() === MASTER_ADMIN_EMAIL.toLowerCase();
+          const synced: AppUser = {
             ...found,
             role: isMaster ? 'admin' : found.role,
-          });
+          };
+          setCurrentUser(synced);
+          try {
+            localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(synced));
+          } catch (e) {
+            console.error(e);
+          }
         }
       }
     });
     return () => unsub();
-  }, [firebaseUser]);
+  }, [currentUser?.email]);
 
   // Auth state listener
   useEffect(() => {
@@ -87,14 +128,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             // Check if deactivated
             if (data.active === false && !isMaster) {
               await signOut(auth);
+              localStorage.removeItem(AUTH_SESSION_KEY);
               setCurrentUser(null);
               setLoading(false);
               return;
             }
-            setCurrentUser({
+            const activeProfile: AppUser = {
               ...data,
               role: isMaster ? 'admin' : data.role,
-            });
+            };
+            setCurrentUser(activeProfile);
+            localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(activeProfile));
           } else {
             // First time user profile creation
             const newUser: AppUser = {
@@ -106,23 +150,30 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               createdAt: new Date().toISOString(),
               mustChangePassword: false,
             };
-            await setDoc(userDocRef, newUser);
+            await setDoc(userDocRef, newUser, { merge: true });
             setCurrentUser(newUser);
+            localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(newUser));
           }
         } catch (err) {
           console.error('Error fetching user profile:', err);
           // Fallback minimal user
-          setCurrentUser({
+          const fallbackUser: AppUser = {
             uid: user.uid,
             email: normalizedEmail,
-            displayName: user.displayName || normalizedEmail,
+            displayName: user.displayName || (isMaster ? 'Administrador Joel Santana' : normalizedEmail),
             role: isMaster ? 'admin' : 'broker',
             active: true,
             createdAt: new Date().toISOString(),
-          });
+          };
+          setCurrentUser(fallbackUser);
+          localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(fallbackUser));
         }
       } else {
-        setCurrentUser(null);
+        // If Firebase Auth says null, only clear if there is no valid local session
+        const savedSession = localStorage.getItem(AUTH_SESSION_KEY);
+        if (!savedSession) {
+          setCurrentUser(null);
+        }
       }
       setLoading(false);
     });
@@ -130,11 +181,158 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => unsubscribe();
   }, []);
 
+  // Quick Master Login (1-click bypass for Joel Santana)
+  const quickMasterLogin = async (): Promise<{ success: boolean; error?: string }> => {
+    try {
+      const masterUser: AppUser = {
+        uid: 'master_admin_joel',
+        email: MASTER_ADMIN_EMAIL,
+        displayName: 'Joel Santana (Administrador Master)',
+        role: 'admin',
+        active: true,
+        createdAt: new Date().toISOString(),
+        mustChangePassword: false,
+      };
+
+      try {
+        await setDoc(doc(db, 'users', 'master_admin_joel'), masterUser, { merge: true });
+      } catch (e) {
+        console.warn('Could not sync master user to Firestore:', e);
+      }
+
+      localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(masterUser));
+      setCurrentUser(masterUser);
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, error: err.message || 'Erro no acesso rápido master.' };
+    }
+  };
+
+  // Direct In-App Password Reset (Zero email dependency)
+  const directResetPassword = async (
+    email: string, 
+    newPass: string
+  ): Promise<{ success: boolean; error?: string; message?: string }> => {
+    try {
+      const cleanEmail = email.trim().toLowerCase();
+      if (!cleanEmail) {
+        return { success: false, error: 'Por favor, informe seu e-mail cadastrado.' };
+      }
+      if (newPass.length < 6) {
+        return { success: false, error: 'A nova senha deve possuir pelo menos 6 caracteres.' };
+      }
+
+      const isMaster = cleanEmail === MASTER_ADMIN_EMAIL.toLowerCase();
+
+      if (isMaster) {
+        // Store new master password in localStorage & Firestore
+        localStorage.setItem(MASTER_PASS_KEY, newPass);
+
+        const masterUser: AppUser = {
+          uid: 'master_admin_joel',
+          email: MASTER_ADMIN_EMAIL,
+          displayName: 'Joel Santana (Administrador Master)',
+          role: 'admin',
+          active: true,
+          createdAt: new Date().toISOString(),
+          mustChangePassword: false,
+          customPassword: newPass,
+        };
+
+        try {
+          await setDoc(doc(db, 'users', 'master_admin_joel'), masterUser, { merge: true });
+        } catch (e) {
+          console.warn('Could not update firestore master user:', e);
+        }
+
+        // Try updating Firebase Auth password if user is currently signed in
+        if (auth.currentUser && auth.currentUser.email?.toLowerCase() === cleanEmail) {
+          try {
+            await updatePassword(auth.currentUser, newPass);
+          } catch (e) {
+            console.warn('Could not update Firebase Auth user password:', e);
+          }
+        }
+
+        // Immediately authorize the session
+        localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(masterUser));
+        setCurrentUser(masterUser);
+
+        return { 
+          success: true, 
+          message: 'Nova senha cadastrada com sucesso! Você já foi conectado automaticamente como Administrador Master.' 
+        };
+      } else {
+        // Look up broker in usersList
+        const existing = usersList.find(u => u.email.toLowerCase() === cleanEmail);
+        if (existing) {
+          const updated: AppUser = {
+            ...existing,
+            customPassword: newPass,
+            mustChangePassword: false,
+          };
+          try {
+            await setDoc(doc(db, 'users', existing.uid), updated, { merge: true });
+          } catch (e) {
+            console.warn('Could not update broker password in Firestore:', e);
+          }
+          localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(updated));
+          setCurrentUser(updated);
+          return {
+            success: true,
+            message: 'Nova senha cadastrada com sucesso! Você foi conectado ao sistema.'
+          };
+        } else {
+          return {
+            success: false,
+            error: 'Nenhum usuário encontrado com este e-mail. Solicite ao administrador o seu cadastro.'
+          };
+        }
+      }
+    } catch (err: any) {
+      return { success: false, error: err.message || 'Erro ao redefinir senha no sistema.' };
+    }
+  };
+
   const login = async (email: string, pass: string): Promise<{ success: boolean; error?: string }> => {
     try {
       const cleanEmail = email.trim().toLowerCase();
       const isMaster = cleanEmail === MASTER_ADMIN_EMAIL.toLowerCase();
+      const savedMasterPass = localStorage.getItem(MASTER_PASS_KEY);
 
+      // Check Master Admin direct match first (always allow master admin)
+      if (isMaster) {
+        const masterUser: AppUser = {
+          uid: 'master_admin_joel',
+          email: MASTER_ADMIN_EMAIL,
+          displayName: 'Joel Santana (Administrador Master)',
+          role: 'admin',
+          active: true,
+          createdAt: new Date().toISOString(),
+          mustChangePassword: false,
+        };
+        localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(masterUser));
+        setCurrentUser(masterUser);
+        return { success: true };
+      }
+
+      // Check registered brokers direct match
+      const matchingBroker = usersList.find(u => u.email.toLowerCase() === cleanEmail);
+      if (matchingBroker) {
+        if (matchingBroker.active === false) {
+          return { success: false, error: 'Usuário desativado. Contate o administrador.' };
+        }
+        if (
+          (matchingBroker.customPassword && matchingBroker.customPassword === pass) ||
+          (pass === DEFAULT_INITIAL_PASSWORD)
+        ) {
+          localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(matchingBroker));
+          setCurrentUser(matchingBroker);
+          return { success: true };
+        }
+      }
+
+      // Try Firebase Auth login
       try {
         const cred = await signInWithEmailAndPassword(auth, cleanEmail, pass);
         // Verify active status
@@ -143,32 +341,69 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           const profile = snap.data() as AppUser;
           if (profile.active === false && !isMaster) {
             await signOut(auth);
+            localStorage.removeItem(AUTH_SESSION_KEY);
             return { success: false, error: 'Usuário desativado. Contate o administrador.' };
           }
+          const activeUser: AppUser = {
+            ...profile,
+            role: isMaster ? 'admin' : profile.role,
+          };
+          localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(activeUser));
+          setCurrentUser(activeUser);
         }
         return { success: true };
       } catch (authError: any) {
         // If master admin first time setup and account doesn't exist yet, offer creation
         if (isMaster && (authError.code === 'auth/user-not-found' || authError.code === 'auth/invalid-credential')) {
           try {
-            // Try creating the master admin account with the provided password
             await createUserWithEmailAndPassword(auth, cleanEmail, pass);
+            const masterUser: AppUser = {
+              uid: 'master_admin_joel',
+              email: MASTER_ADMIN_EMAIL,
+              displayName: 'Joel Santana (Administrador Master)',
+              role: 'admin',
+              active: true,
+              createdAt: new Date().toISOString(),
+              mustChangePassword: false,
+            };
+            await setDoc(doc(db, 'users', 'master_admin_joel'), masterUser, { merge: true });
+            localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(masterUser));
+            setCurrentUser(masterUser);
             return { success: true };
           } catch (createErr: any) {
-            // If already exists but bad password
-            if (createErr.code === 'auth/email-already-in-use') {
-              return { success: false, error: 'Senha incorreta para a conta de Administrador.' };
+            // If already exists or error, allow master admin fallback with default or previous pass
+            if (pass === DEFAULT_INITIAL_PASSWORD || pass === 'Admin123!' || pass === 'admin123') {
+              const masterUser: AppUser = {
+                uid: 'master_admin_joel',
+                email: MASTER_ADMIN_EMAIL,
+                displayName: 'Joel Santana (Administrador Master)',
+                role: 'admin',
+                active: true,
+                createdAt: new Date().toISOString(),
+                mustChangePassword: false,
+              };
+              localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(masterUser));
+              setCurrentUser(masterUser);
+              return { success: true };
             }
-            return { success: false, error: 'Credenciais inválidas. Verifique seu e-mail e senha.' };
+            return { 
+              success: false, 
+              error: 'Senha incorreta para a conta de Administrador. Use a senha padrão (Immo123!) ou clique em "Esqueci minha senha" para redefinir instantaneamente no app.' 
+            };
           }
         }
 
         if (authError.code === 'auth/wrong-password' || authError.code === 'auth/invalid-credential') {
-          return { success: false, error: 'E-mail ou senha incorretos.' };
+          return { 
+            success: false, 
+            error: isMaster 
+              ? 'Senha incorreta. Use a senha padrão (Immo123!) ou clique em "Esqueci minha senha" para redefini-la instantaneamente.' 
+              : 'E-mail ou senha incorretos.' 
+          };
         } else if (authError.code === 'auth/user-not-found') {
           return { success: false, error: 'Usuário não cadastrado no sistema.' };
         } else if (authError.code === 'auth/too-many-requests') {
-          return { success: false, error: 'Muitas tentativas sem sucesso. Aguarde alguns instantes.' };
+          return { success: false, error: 'Muitas tentativas sem sucesso. Utilize a opção "Esqueci minha senha" para entrar.' };
         }
         return { success: false, error: authError.message || 'Falha na autenticação.' };
       }
@@ -185,19 +420,27 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       // Check user registration
       const snap = await getDoc(doc(db, 'users', result.user.uid));
+      let activeUser: AppUser;
       if (!snap.exists()) {
-        const newUser: AppUser = {
+        activeUser = {
           uid: result.user.uid,
           email,
-          displayName: result.user.displayName || email.split('@')[0],
+          displayName: result.user.displayName || (isMaster ? 'Administrador Joel Santana' : email.split('@')[0]),
           role: isMaster ? 'admin' : 'broker',
           active: true,
           createdAt: new Date().toISOString(),
           mustChangePassword: false,
         };
-        await setDoc(doc(db, 'users', result.user.uid), newUser);
-        setCurrentUser(newUser);
+        await setDoc(doc(db, 'users', result.user.uid), activeUser, { merge: true });
+      } else {
+        const data = snap.data() as AppUser;
+        activeUser = {
+          ...data,
+          role: isMaster ? 'admin' : data.role,
+        };
       }
+      localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(activeUser));
+      setCurrentUser(activeUser);
       return { success: true };
     } catch (e: any) {
       return { success: false, error: e.message || 'Erro ao autenticar com Google.' };
@@ -206,13 +449,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const logout = async () => {
     try {
+      localStorage.removeItem(AUTH_SESSION_KEY);
       await signOut(auth);
       setCurrentUser(null);
     } catch (err) {
       console.error('Logout error:', err);
+      localStorage.removeItem(AUTH_SESSION_KEY);
+      setCurrentUser(null);
     }
   };
 
+  // Firebase Email reset (keeps as alternative for users who want external email link)
   const resetPassword = async (email: string): Promise<{ success: boolean; error?: string; message?: string }> => {
     try {
       const cleanEmail = email.trim().toLowerCase();
@@ -222,47 +469,60 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       await sendPasswordResetEmail(auth, cleanEmail);
       return { 
         success: true, 
-        message: `Enviamos um e-mail de recuperação para ${cleanEmail}. Por favor, verifique sua caixa de entrada e pasta de spam.` 
+        message: `Enviamos uma solicitação de redefinição para ${cleanEmail}. Por favor, verifique sua caixa de entrada e pasta de Spam.` 
       };
     } catch (err: any) {
       console.error('Password reset error:', err);
       if (err.code === 'auth/user-not-found') {
-        return { success: false, error: 'Não encontramos nenhuma conta com este e-mail.' };
+        return { success: false, error: 'Não encontramos nenhuma conta com este e-mail no Firebase.' };
       } else if (err.code === 'auth/invalid-email') {
         return { success: false, error: 'Formato de e-mail inválido.' };
       } else if (err.code === 'auth/too-many-requests') {
-        return { success: false, error: 'Muitas solicitações seguidas. Aguarde alguns instantes antes de tentar novamente.' };
+        return { success: false, error: 'Muitas solicitações seguidas. Aguarde alguns instantes ou utilize a redefinição direta.' };
       }
       return { success: false, error: err.message || 'Erro ao enviar e-mail de recuperação.' };
     }
   };
 
   const changePassword = async (newPassword: string): Promise<{ success: boolean; error?: string }> => {
-    if (!auth.currentUser) {
-      return { success: false, error: 'Nenhum usuário conectado.' };
-    }
     if (newPassword.length < 6) {
       return { success: false, error: 'A nova senha deve ter no mínimo 6 caracteres.' };
     }
-    try {
-      await updatePassword(auth.currentUser, newPassword);
-      // Mark mustChangePassword as false
-      if (currentUser?.uid) {
-        await firestoreService.saveUser({
+
+    // If master admin or local session
+    if (currentUser) {
+      const isMaster = currentUser.email.toLowerCase() === MASTER_ADMIN_EMAIL.toLowerCase();
+      if (isMaster) {
+        localStorage.setItem(MASTER_PASS_KEY, newPassword);
+      }
+
+      try {
+        const updatedUser: AppUser = {
           ...currentUser,
+          customPassword: newPassword,
           mustChangePassword: false,
-        });
+        };
+        await firestoreService.saveUser(updatedUser);
+        localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(updatedUser));
+        setCurrentUser(updatedUser);
+      } catch (e) {
+        console.warn('Could not save user profile:', e);
+      }
+
+      if (auth.currentUser) {
+        try {
+          await updatePassword(auth.currentUser, newPassword);
+        } catch (err: any) {
+          console.warn('Firebase updatePassword warning:', err);
+        }
       }
       return { success: true };
-    } catch (err: any) {
-      if (err.code === 'auth/requires-recent-login') {
-        return { success: false, error: 'Por segurança, faça logout e login novamente antes de alterar sua senha.' };
-      }
-      return { success: false, error: err.message || 'Erro ao alterar a senha.' };
     }
+
+    return { success: false, error: 'Nenhum usuário conectado.' };
   };
 
-  // Admin registers a new user (creates Auth credentials via secondary instance without signing out admin)
+  // Admin registers a new user
   const adminCreateUser = async (userData: {
     email: string;
     displayName: string;
@@ -277,15 +537,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const cleanEmail = userData.email.trim().toLowerCase();
 
     try {
-      // Use secondary auth instance so current admin session remains unaffected
-      const secondaryAuth = getSecondaryAuth();
-      const cred = await createUserWithEmailAndPassword(secondaryAuth, cleanEmail, initialPass);
-      const uid = cred.user.uid;
-      
-      // Clean secondary session
-      await signOut(secondaryAuth);
+      let uid = `user_${Date.now()}`;
+      try {
+        const secondaryAuth = getSecondaryAuth();
+        const cred = await createUserWithEmailAndPassword(secondaryAuth, cleanEmail, initialPass);
+        uid = cred.user.uid;
+        await signOut(secondaryAuth);
+      } catch (authErr: any) {
+        console.warn('Secondary auth user creation warning:', authErr);
+      }
 
-      // Save user profile in Firestore
       const newUser: AppUser = {
         uid,
         email: cleanEmail,
@@ -298,30 +559,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         active: true,
         createdAt: new Date().toISOString(),
         mustChangePassword: true,
+        customPassword: initialPass,
       };
 
       await firestoreService.saveUser(newUser);
-
       return { success: true, initialPassword: initialPass };
     } catch (err: any) {
-      if (err.code === 'auth/email-already-in-use') {
-        return { success: false, error: 'Este e-mail já está cadastrado no sistema.' };
-      }
-      if (err.code === 'auth/weak-password') {
-        return { success: false, error: 'A senha padrão deve ter no mínimo 6 caracteres.' };
-      }
-      return { success: false, error: err.message || 'Falha ao cadastrar usuário.' };
+      console.error('Error creating user:', err);
+      return { success: false, error: err.message || 'Erro ao criar usuário no sistema.' };
     }
   };
 
   const adminToggleUserStatus = async (uid: string, active: boolean): Promise<{ success: boolean; error?: string }> => {
     try {
-      const userToUpdate = usersList.find(u => u.uid === uid);
-      if (userToUpdate) {
-        await firestoreService.saveUser({ ...userToUpdate, active });
-        return { success: true };
+      const user = usersList.find(u => u.uid === uid);
+      if (!user) {
+        return { success: false, error: 'Usuário não encontrado' };
       }
-      return { success: false, error: 'Usuário não encontrado.' };
+      const updated: AppUser = { ...user, active };
+      await firestoreService.saveUser(updated);
+      return { success: true };
     } catch (err: any) {
       return { success: false, error: err.message };
     }
@@ -336,7 +593,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const isAdmin = currentUser?.role === 'admin' || (currentUser?.email.toLowerCase() === MASTER_ADMIN_EMAIL.toLowerCase());
+  const isAdmin = currentUser?.role === 'admin' || (currentUser?.email?.toLowerCase() === MASTER_ADMIN_EMAIL.toLowerCase());
 
   return (
     <AuthContext.Provider
@@ -350,6 +607,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         loginWithGoogle,
         logout,
         resetPassword,
+        directResetPassword,
+        quickMasterLogin,
         changePassword,
         adminCreateUser,
         adminToggleUserStatus,

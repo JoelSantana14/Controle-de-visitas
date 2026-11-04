@@ -24,6 +24,7 @@ export interface AppUser {
   active: boolean;
   createdAt: string;
   mustChangePassword?: boolean;
+  customPassword?: string;
 }
 
 export interface BrokerItem {

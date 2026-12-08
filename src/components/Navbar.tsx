@@ -8,7 +8,6 @@ import {
   Sparkles, 
   UserPlus, 
   Download, 
-  Home,
   Palette,
   Check,
   CheckSquare,
@@ -20,6 +19,7 @@ import {
   Shuffle
 } from 'lucide-react';
 import { ThemeMode, BorderMode, AppUser } from '../types';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface NavbarProps {
   activeTab: string;
@@ -125,9 +125,12 @@ export const Navbar: React.FC<NavbarProps> = ({
           
           {/* Logo & Brand */}
           <div className="flex items-center gap-3">
-            <div className={`w-10 h-10 rounded-xl flex items-center justify-center shadow-md ${themeClasses.logo}`}>
-              <Home className="w-5 h-5" />
-            </div>
+            <img
+              src="/pwa-192x192.png"
+              alt="Logo ImmoFlow"
+              referrerPolicy="no-referrer"
+              className="w-10 h-10 rounded-xl object-cover shadow-md border border-rose-900/20"
+            />
             <div>
               <h1 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
                 ImmoFlow
@@ -171,6 +174,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           {/* Action Buttons & Theme Picker */}
           <div className="flex items-center gap-2 relative">
+            <PWAInstallButton variant="navbar" />
             
             {/* Theme & Border Layout Selector */}
             <div className="relative">

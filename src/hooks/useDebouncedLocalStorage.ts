@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { safeStorage } from '../utils/safeStorage';
 
 export function useDebouncedLocalStorage<T>(key: string, value: T, delay: number = 400) {
   const timeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -10,9 +11,9 @@ export function useDebouncedLocalStorage<T>(key: string, value: T, delay: number
 
     timeoutRef.current = setTimeout(() => {
       try {
-        localStorage.setItem(key, JSON.stringify(value));
+        safeStorage.setItem(key, JSON.stringify(value));
       } catch (err) {
-        console.error(`Erro ao salvar ${key} no localStorage:`, err);
+        console.warn(`Erro ao salvar ${key} no safeStorage:`, err);
       }
     }, delay);
 

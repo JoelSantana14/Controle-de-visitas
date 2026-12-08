@@ -1,12 +1,33 @@
 import React, { useState } from 'react';
-import { 
-  Search, 
-  Plus, 
-  MessageCircle, 
-  Edit3, 
-  Trash2
+import {
+  Search,
+  Plus,
+  MessageCircle,
+  Edit3,
+  Trash2,
+  Calendar,
+  DollarSign,
+  RotateCcw,
 } from 'lucide-react';
-import { Lead, PipelineStage, STAGE_CONFIG, ORIGINS as DEFAULT_ORIGINS, DEVELOPMENTS as DEFAULT_DEVELOPMENTS, BROKERS as DEFAULT_BROKERS, ThemeMode, BorderMode } from '../types';
+import {
+  Lead,
+  PipelineStage,
+  STAGE_CONFIG,
+  ORIGINS as DEFAULT_ORIGINS,
+  DEVELOPMENTS as DEFAULT_DEVELOPMENTS,
+  BROKERS as DEFAULT_BROKERS,
+  ThemeMode,
+  BorderMode,
+} from '../types';
+import {
+  VALUE_RANGE_OPTIONS,
+  VISIT_DATE_OPTIONS,
+  ValueRangePreset,
+  VisitDatePreset,
+  matchesPropertyValueRange,
+  matchesVisitDateFilter,
+  formatVisitDateDisplay,
+} from '../utils/leadFilters';
 
 interface LeadsTableProps {
   leads: Lead[];
@@ -33,36 +54,92 @@ export const LeadsTable: React.FC<LeadsTableProps> = ({
   availableDevelopments = DEFAULT_DEVELOPMENTS,
   availableOrigins = DEFAULT_ORIGINS,
   theme = 'bordo',
-  borderMode = 'destacada'
+  borderMode = 'destacada',
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [filterBroker, setFilterBroker] = useState<string>('all');
   const [filterDevelopment, setFilterDevelopment] = useState<string>('all');
   const [filterOrigin, setFilterOrigin] = useState<string>('all');
+  const [valuePreset, setValuePreset] = useState<ValueRangePreset>('all');
+  const [minPropertyValue, setMinPropertyValue] = useState<string>('');
+  const [maxPropertyValue, setMaxPropertyValue] = useState<string>('');
+  const [visitPreset, setVisitPreset] = useState<VisitDatePreset>('all');
+  const [visitFromDate, setVisitFromDate] = useState<string>('');
+  const [visitToDate, setVisitToDate] = useState<string>('');
 
-  const filteredLeads = leads.filter(lead => {
-    const matchesSearch = 
-      lead.clientName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      lead.clientPhone.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      lead.clientEmail.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      lead.propertyUnit.toLowerCase().includes(searchTerm.toLowerCase());
-    
+  const hasAnyFilter =
+    searchTerm.trim() !== '' ||
+    filterStatus !== 'all' ||
+    filterBroker !== 'all' ||
+    filterDevelopment !== 'all' ||
+    filterOrigin !== 'all' ||
+    valuePreset !== 'all' ||
+    visitPreset !== 'all';
+
+  const clearAllFilters = () => {
+    setSearchTerm('');
+    setFilterStatus('all');
+    setFilterBroker('all');
+    setFilterDevelopment('all');
+    setFilterOrigin('all');
+    setValuePreset('all');
+    setMinPropertyValue('');
+    setMaxPropertyValue('');
+    setVisitPreset('all');
+    setVisitFromDate('');
+    setVisitToDate('');
+  };
+
+  const filteredLeads = leads.filter((lead) => {
+    const queryLower = searchTerm.toLowerCase();
+    const matchesSearch =
+      lead.clientName.toLowerCase().includes(queryLower) ||
+      lead.clientPhone.toLowerCase().includes(queryLower) ||
+      (lead.clientEmail || '').toLowerCase().includes(queryLower) ||
+      (lead.propertyUnit || '').toLowerCase().includes(queryLower);
+
     const matchesStatus = filterStatus === 'all' || lead.status === filterStatus;
     const matchesBroker = filterBroker === 'all' || lead.brokerName === filterBroker;
     const matchesDev = filterDevelopment === 'all' || lead.development === filterDevelopment;
     const matchesOrigin = filterOrigin === 'all' || lead.origin === filterOrigin;
+    const matchesValue = matchesPropertyValueRange(
+      lead.propertyValue,
+      valuePreset,
+      minPropertyValue,
+      maxPropertyValue
+    );
+    const matchesVisit = matchesVisitDateFilter(
+      lead.visitDate,
+      visitPreset,
+      visitFromDate,
+      visitToDate
+    );
 
-    return matchesSearch && matchesStatus && matchesBroker && matchesDev && matchesOrigin;
+    return (
+      matchesSearch &&
+      matchesStatus &&
+      matchesBroker &&
+      matchesDev &&
+      matchesOrigin &&
+      matchesValue &&
+      matchesVisit
+    );
   });
 
   const formatCurrency = (val: number) => {
-    return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }).format(val);
+    return new Intl.NumberFormat('pt-BR', {
+      style: 'currency',
+      currency: 'BRL',
+      maximumFractionDigits: 0,
+    }).format(val);
   };
 
   const openWhatsApp = (phone: string, clientName: string) => {
     const cleanPhone = phone.replace(/\D/g, '');
-    const message = encodeURIComponent(`Olá ${clientName}, tudo bem? Entrando em contato referente ao seu atendimento no plantão...`);
+    const message = encodeURIComponent(
+      `Olá ${clientName}, tudo bem? Entrando em contato referente ao seu atendimento no plantão...`
+    );
     const link = document.createElement('a');
     link.href = `https://wa.me/55${cleanPhone}?text=${message}`;
     link.target = '_blank';
@@ -72,17 +149,24 @@ export const LeadsTable: React.FC<LeadsTableProps> = ({
     link.remove();
   };
 
-  const borderClass = borderMode === 'destacada'
-    ? theme === 'bordo' ? 'border-2 border-rose-800/50 shadow-md' : 'border-2 border-blue-600/50 shadow-md'
-    : 'border border-slate-200 dark:border-slate-800 shadow-xs';
+  const borderClass =
+    borderMode === 'destacada'
+      ? theme === 'bordo'
+        ? 'border-2 border-rose-800/50 shadow-md'
+        : 'border-2 border-blue-600/50 shadow-md'
+      : 'border border-slate-200 dark:border-slate-800 shadow-xs';
 
-  const primaryBtnClass = theme === 'bordo'
-    ? 'bg-rose-900 hover:bg-rose-800 text-white'
-    : 'bg-blue-600 hover:bg-blue-700 text-white';
+  const primaryBtnClass =
+    theme === 'bordo'
+      ? 'bg-rose-900 hover:bg-rose-800 text-white'
+      : theme === 'esmeralda'
+        ? 'bg-emerald-700 hover:bg-emerald-800 text-white'
+        : theme === 'dourado'
+          ? 'bg-amber-600 hover:bg-amber-700 text-white'
+          : 'bg-blue-600 hover:bg-blue-700 text-white';
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
-      
       {/* Header & Controls */}
       <div className={`bg-white dark:bg-slate-900 ${borderClass} rounded-2xl p-6 space-y-4`}>
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -91,22 +175,33 @@ export const LeadsTable: React.FC<LeadsTableProps> = ({
               Tabela Completa de Leads & Clientes
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Filtre por corretor, empreendimento, origem ou status de crédito e plantão.
+              Filtre por corretor, empreendimento, origem, faixa de valor, data de visita ou estágio.
             </p>
           </div>
 
-          <button
-            onClick={onOpenNewLeadModal}
-            className={`flex items-center gap-2 px-4 py-2 font-medium text-sm rounded-lg shadow-sm transition-all cursor-pointer self-start ${primaryBtnClass}`}
-          >
-            <Plus className="w-4 h-4" />
-            <span>Novo Atendimento</span>
-          </button>
+          <div className="flex items-center gap-2 self-start md:self-auto">
+            {hasAnyFilter && (
+              <button
+                type="button"
+                onClick={clearAllFilters}
+                className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Limpar filtros</span>
+              </button>
+            )}
+            <button
+              onClick={onOpenNewLeadModal}
+              className={`flex items-center gap-2 px-4 py-2 font-medium text-sm rounded-lg shadow-sm transition-all cursor-pointer ${primaryBtnClass}`}
+            >
+              <Plus className="w-4 h-4" />
+              <span>Novo Atendimento</span>
+            </button>
+          </div>
         </div>
 
-        {/* Filter Bar */}
+        {/* Primary Filter Row */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 pt-2">
-          
           <div className="relative">
             <Search className="absolute left-3 top-2.5 w-4 h-4 text-slate-400" />
             <input
@@ -126,7 +221,9 @@ export const LeadsTable: React.FC<LeadsTableProps> = ({
             >
               <option value="all">Todos os Status</option>
               {Object.entries(STAGE_CONFIG).map(([key, config]) => (
-                <option key={key} value={key}>{config.label}</option>
+                <option key={key} value={key}>
+                  {config.label}
+                </option>
               ))}
             </select>
           </div>
@@ -138,8 +235,10 @@ export const LeadsTable: React.FC<LeadsTableProps> = ({
               className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-rose-800 text-slate-900 dark:text-white"
             >
               <option value="all">Todos os Corretores ({availableBrokers.length})</option>
-              {availableBrokers.map(b => (
-                <option key={b} value={b}>{b}</option>
+              {availableBrokers.map((b) => (
+                <option key={b} value={b}>
+                  {b}
+                </option>
               ))}
             </select>
           </div>
@@ -151,8 +250,10 @@ export const LeadsTable: React.FC<LeadsTableProps> = ({
               className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-rose-800 text-slate-900 dark:text-white"
             >
               <option value="all">Todos Empreendimentos ({availableDevelopments.length})</option>
-              {availableDevelopments.map(d => (
-                <option key={d} value={d}>{d}</option>
+              {availableDevelopments.map((d) => (
+                <option key={d} value={d}>
+                  {d}
+                </option>
               ))}
             </select>
           </div>
@@ -164,12 +265,127 @@ export const LeadsTable: React.FC<LeadsTableProps> = ({
               className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-rose-800 text-slate-900 dark:text-white"
             >
               <option value="all">Todas as Origens ({availableOrigins.length})</option>
-              {availableOrigins.map(o => (
-                <option key={o} value={o}>{o}</option>
+              {availableOrigins.map((o) => (
+                <option key={o} value={o}>
+                  {o}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {/* Property Value Range & Visit Date Filters */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+          <div className="space-y-2">
+            <label className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              <DollarSign className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+              <span>Faixa de Valor do Imóvel</span>
+            </label>
+            <select
+              aria-label="Faixa de Valor do Imóvel"
+              value={valuePreset}
+              onChange={(e) => setValuePreset(e.target.value as ValueRangePreset)}
+              className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-rose-800 text-slate-900 dark:text-white"
+            >
+              {VALUE_RANGE_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
               ))}
             </select>
           </div>
 
+          {valuePreset === 'custom' && (
+            <div className="grid grid-cols-2 gap-2 items-end">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
+                  Valor Mín. (R$)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step={10000}
+                  value={minPropertyValue}
+                  onChange={(e) => setMinPropertyValue(e.target.value)}
+                  placeholder="Ex: 300000"
+                  className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-rose-800 text-slate-900 dark:text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
+                  Valor Máx. (R$)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step={10000}
+                  value={maxPropertyValue}
+                  onChange={(e) => setMaxPropertyValue(e.target.value)}
+                  placeholder="Ex: 900000"
+                  className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-rose-800 text-slate-900 dark:text-white"
+                />
+              </div>
+            </div>
+          )}
+
+          <div className="space-y-2">
+            <label className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              <Calendar className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+              <span>Data de Visita</span>
+            </label>
+            <select
+              aria-label="Data de Visita"
+              value={visitPreset}
+              onChange={(e) => setVisitPreset(e.target.value as VisitDatePreset)}
+              className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-rose-800 text-slate-900 dark:text-white"
+            >
+              {VISIT_DATE_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {visitPreset === 'custom' && (
+            <div className="grid grid-cols-2 gap-2 items-end">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
+                  Visita De
+                </label>
+                <input
+                  type="date"
+                  value={visitFromDate}
+                  onChange={(e) => setVisitFromDate(e.target.value)}
+                  className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-rose-800 text-slate-900 dark:text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
+                  Visita Até
+                </label>
+                <input
+                  type="date"
+                  value={visitToDate}
+                  onChange={(e) => setVisitToDate(e.target.value)}
+                  className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-rose-800 text-slate-900 dark:text-white"
+                />
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 pt-1">
+          <span>
+            Exibindo <strong className="text-slate-800 dark:text-slate-200">{filteredLeads.length}</strong> de{' '}
+            <strong className="text-slate-800 dark:text-slate-200">{leads.length}</strong> leads
+          </span>
+          <span>
+            VGV Filtrado:{' '}
+            <strong className="text-slate-800 dark:text-slate-200">
+              {formatCurrency(filteredLeads.reduce((acc, l) => acc + (l.propertyValue || 0), 0))}
+            </strong>
+          </span>
         </div>
       </div>
 
@@ -183,6 +399,7 @@ export const LeadsTable: React.FC<LeadsTableProps> = ({
                 <th className="py-3 px-4">Empreendimento</th>
                 <th className="py-3 px-4">Origem</th>
                 <th className="py-3 px-4">Corretor</th>
+                <th className="py-3 px-4">Visita</th>
                 <th className="py-3 px-4">Status / Estágio</th>
                 <th className="py-3 px-4 text-right">Valor (VGV)</th>
                 <th className="py-3 px-4 text-center">Ações</th>
@@ -191,20 +408,21 @@ export const LeadsTable: React.FC<LeadsTableProps> = ({
             <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
               {filteredLeads.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="text-center py-12 text-slate-400">
+                  <td colSpan={8} className="text-center py-12 text-slate-400">
                     Nenhum lead encontrado com os filtros selecionados.
                   </td>
                 </tr>
               ) : (
                 filteredLeads.map((lead) => {
                   const stage = STAGE_CONFIG[lead.status];
+                  const visitLabel = formatVisitDateDisplay(lead.visitDate);
                   return (
-                    <tr 
+                    <tr
                       key={lead.id}
                       className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
                     >
                       <td className="py-3 px-4">
-                        <div 
+                        <div
                           onClick={() => onSelectLead(lead)}
                           className="font-semibold text-slate-900 dark:text-white cursor-pointer hover:text-rose-700 dark:hover:text-rose-400"
                         >
@@ -229,6 +447,17 @@ export const LeadsTable: React.FC<LeadsTableProps> = ({
                         {lead.brokerName}
                       </td>
 
+                      <td className="py-3 px-4 text-xs">
+                        {visitLabel ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-medium">
+                            <Calendar className="w-3 h-3" />
+                            {visitLabel}
+                          </span>
+                        ) : (
+                          <span className="text-slate-400">Não agendada</span>
+                        )}
+                      </td>
+
                       <td className="py-3 px-4">
                         <select
                           value={lead.status}
@@ -236,7 +465,9 @@ export const LeadsTable: React.FC<LeadsTableProps> = ({
                           className={`text-xs font-semibold px-2.5 py-1 rounded-full ${stage.bg} ${stage.color} border ${stage.border} focus:outline-none cursor-pointer`}
                         >
                           {Object.entries(STAGE_CONFIG).map(([sKey, sConf]) => (
-                            <option key={sKey} value={sKey}>{sConf.label}</option>
+                            <option key={sKey} value={sKey}>
+                              {sConf.label}
+                            </option>
                           ))}
                         </select>
                       </td>
@@ -278,7 +509,6 @@ export const LeadsTable: React.FC<LeadsTableProps> = ({
           </table>
         </div>
       </div>
-
     </div>
   );
 };

@@ -1,5 +1,6 @@
 import express from 'express';
 import { createServer as createViteServer } from 'vite';
+import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
@@ -8,25 +9,88 @@ import { GoogleGenAI } from '@google/genai';
 dotenv.config();
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const appletConfigPath = path.join(__dirname, 'firebase-applet-config.json');
+const appletConfig = fs.existsSync(appletConfigPath)
+  ? JSON.parse(fs.readFileSync(appletConfigPath, 'utf8'))
+  : {};
+
+const FIREBASE_WEB_API_KEY: string =
+  process.env.VITE_FIREBASE_API_KEY || appletConfig.apiKey || '';
+
+interface VerifiedTokenUser {
+  localId: string;
+  email?: string;
+  emailVerified?: boolean;
+  disabled?: boolean;
+}
+
+async function verifyFirebaseIdToken(idToken: string): Promise<VerifiedTokenUser | null> {
+  if (!FIREBASE_WEB_API_KEY || !idToken || idToken.length > 8192) {
+    return null;
+  }
+
+  try {
+    const response = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(FIREBASE_WEB_API_KEY)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken }),
+      }
+    );
+
+    if (!response.ok) return null;
+    const data = (await response.json()) as { users?: VerifiedTokenUser[] };
+    const user = Array.isArray(data?.users) ? data.users[0] : null;
+    if (!user || user.disabled || !user.emailVerified) {
+      return null;
+    }
+    return user;
+  } catch {
+    return null;
+  }
+}
 
 async function startServer() {
   const app = express();
   const PORT = process.env.PORT || 3000;
 
-  app.use(express.json());
+  app.use(express.json({ limit: '256kb' }));
 
-  // Gemini AI endpoint
+  // Authenticated & input-validated Gemini AI endpoint
   app.post('/api/ai-analyze', async (req, res) => {
     try {
-      const apiKey = process.env.GEMINI_API_KEY;
-      const { prompt, leadsSummary } = req.body;
-
-      if (!prompt) {
-        return res.status(400).json({ error: 'Prompt não fornecido.' });
+      const authHeader = req.headers.authorization || '';
+      const bearerMatch = /^Bearer\s+(.+)$/i.exec(authHeader);
+      if (!bearerMatch) {
+        return res.status(401).json({ error: 'Autenticação obrigatória para acessar o CorretorIA.' });
       }
 
+      const verifiedUser = await verifyFirebaseIdToken(bearerMatch[1].trim());
+      if (!verifiedUser) {
+        return res.status(401).json({ error: 'Sessão inválida, expirada ou e-mail não verificado.' });
+      }
+
+      const { prompt, leadsSummary } = req.body ?? {};
+      if (typeof prompt !== 'string' || !prompt.trim() || prompt.trim().length > 4000) {
+        return res.status(400).json({ error: 'Prompt inválido ou acima do limite permitido (4000 caracteres).' });
+      }
+
+      const sanitizedLeads = Array.isArray(leadsSummary)
+        ? leadsSummary.slice(0, 200).map((item: any) => ({
+            development: typeof item?.development === 'string' ? item.development.slice(0, 150) : '',
+            origin: typeof item?.origin === 'string' ? item.origin.slice(0, 100) : '',
+            status: typeof item?.status === 'string' ? item.status.slice(0, 60) : '',
+            broker: typeof item?.broker === 'string' ? item.broker.slice(0, 120) : '',
+            value: typeof item?.value === 'number' && Number.isFinite(item.value) ? item.value : 0,
+          }))
+        : [];
+
+      const cleanPrompt = prompt.trim();
+      const apiKey = process.env.GEMINI_API_KEY;
+
       const systemInstruction = `Você é o CorretorIA, um gerente geral de vendas imobiliárias experiente, consultor sênior de crédito habitacional (SBPE, FGTS, Minha Casa Minha Vida) e estrategista de plantão de vendas.
-Seu objetivo é analisar os dados dos leads, corretores, empreendimentos e origens de tráfego, oferecendo:
+Seu objetivo é analisar os dados agregados dos leads, corretores, empreendimentos e origens de tráfego, oferecendo:
 1. Diagnóstico do funil (taxa de conversão de leads para visitas, montagem de pastas e aprovação de crédito).
 2. Estratégias práticas para destravar crédito condicionado (fiador, comprovação de renda informal, co-titular).
 3. Scripts humanizados e prontos para envio no WhatsApp para cada situação de cliente.
@@ -43,9 +107,7 @@ Responda sempre em português do Brasil com formatação elegante em Markdown, d
           },
         });
 
-        // Try primary and fallback models from @google/genai
         const candidateModels = ['gemini-3.1-flash-lite', 'gemini-3.8-flash', 'gemini-flash-latest'];
-        let lastError = null;
 
         for (const model of candidateModels) {
           try {
@@ -56,7 +118,7 @@ Responda sempre em português do Brasil com formatação elegante em Markdown, d
                   role: 'user',
                   parts: [
                     {
-                      text: `${systemInstruction}\n\nContexto dos Leads e Empreendimentos no CRM:\n${JSON.stringify(leadsSummary, null, 2)}\n\nSolicitação do Corretor / Gestor:\n${prompt}`,
+                      text: `${systemInstruction}\n\nContexto dos Leads e Empreendimentos no CRM:\n${JSON.stringify(sanitizedLeads, null, 2)}\n\nSolicitação do Corretor / Gestor:\n${cleanPrompt}`,
                     },
                   ],
                 },
@@ -67,25 +129,21 @@ Responda sempre em português do Brasil com formatação elegante em Markdown, d
               return res.json({ result: response.text });
             }
           } catch (modelErr: any) {
-            console.warn(`Model ${model} falhou:`, modelErr.message || modelErr);
-            lastError = modelErr;
+            console.warn(`Model ${model} falhou:`, modelErr?.message || 'erro desconhecido');
           }
         }
-
-        console.error('Todos os modelos remotos do Gemini falharam temporariamente:', lastError);
       }
 
-      // Contextual local intelligence fallback if external API is temporarily unavailable or rate-limited
-      const leads = Array.isArray(leadsSummary) ? leadsSummary : [];
-      const total = leads.length;
-      const visits = leads.filter((l: any) => l.status === 'visita_plantao').length;
-      const pastas = leads.filter((l: any) => l.status === 'montagem_pasta').length;
-      const condicionados = leads.filter((l: any) => l.status === 'credito_condicionado').length;
-      const aprovados = leads.filter((l: any) => l.status === 'credito_aprovado').length;
-      const vendas = leads.filter((l: any) => l.status === 'venda_realizada').length;
+      // Contextual local intelligence fallback if external API is temporarily unavailable
+      const total = sanitizedLeads.length;
+      const visits = sanitizedLeads.filter((l) => l.status === 'visita_plantao').length;
+      const pastas = sanitizedLeads.filter((l) => l.status === 'montagem_pasta').length;
+      const condicionados = sanitizedLeads.filter((l) => l.status === 'credito_condicionado').length;
+      const aprovados = sanitizedLeads.filter((l) => l.status === 'credito_aprovado').length;
+      const vendas = sanitizedLeads.filter((l) => l.status === 'venda_realizada').length;
 
       let fallbackText = '';
-      const promptLower = (prompt || '').toLowerCase();
+      const promptLower = cleanPrompt.toLowerCase();
 
       if (promptLower.includes('whatsapp') || promptLower.includes('mensagem')) {
         fallbackText = `### 📲 Modelos de Mensagens de WhatsApp para seus Clientes
@@ -123,10 +181,9 @@ Com base nos registros atuais do seu plantão:
 *Dica do Gestor:* Mantenha o checklist de documentos atualizado no ImmoFlow e registre cada contato no histórico para que nenhum lead esfrie no plantão!`;
       }
 
-      res.json({ result: fallbackText });
-    } catch (error: any) {
-      console.error('Erro na API do Gemini:', error);
-      res.status(500).json({ error: error.message || 'Erro ao processar IA' });
+      return res.json({ result: fallbackText });
+    } catch {
+      return res.status(500).json({ error: 'Erro interno ao processar solicitação.' });
     }
   });
 

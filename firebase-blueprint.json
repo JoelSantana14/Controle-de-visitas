@@ -5,49 +5,92 @@
       "description": "Real estate lead and plantao attendance record",
       "type": "object",
       "properties": {
-        "id": { "type": "string" },
+        "id": { "type": "string", "maxLength": 128 },
         "clientName": { "type": "string", "maxLength": 150 },
         "clientPhone": { "type": "string", "maxLength": 50 },
         "clientEmail": { "type": "string", "maxLength": 150 },
-        "brokerName": { "type": "string", "maxLength": 100 },
+        "brokerName": { "type": "string", "maxLength": 150 },
+        "brokerUid": { "type": "string", "maxLength": 128 },
         "development": { "type": "string", "maxLength": 150 },
         "origin": { "type": "string", "maxLength": 100 },
-        "status": { "type": "string", "enum": ["lead", "visita_plantao", "montagem_pasta", "credito_condicionado", "credito_reprovado", "credito_aprovado", "venda_realizada"] },
+        "status": {
+          "type": "string",
+          "enum": [
+            "lead",
+            "visita_plantao",
+            "montagem_pasta",
+            "credito_condicionado",
+            "credito_reprovado",
+            "credito_aprovado",
+            "venda_realizada"
+          ]
+        },
         "propertyUnit": { "type": "string", "maxLength": 50 },
         "propertyValue": { "type": "number" },
         "commissionRate": { "type": "number" },
-        "visitDate": { "type": "string" },
+        "visitDate": { "type": "string", "maxLength": 64 },
         "notes": { "type": "string", "maxLength": 2000 },
-        "pastaStatus": { "type": "string" },
-        "creditStatus": { "type": "string" },
+        "pastaStatus": {
+          "type": "string",
+          "enum": ["completa", "incompleta", "em_atendimento", "visita"]
+        },
+        "creditStatus": {
+          "type": "string",
+          "enum": ["em_atendimento", "visita", "aprovado", "condicionado", "reprovado"]
+        },
+        "rejectionReason": {
+          "type": "string",
+          "enum": ["bacen", "comprometimento_renda", "spc_serasa", "conres", "scr", "outros"]
+        },
+        "rejectionDetails": { "type": "string", "maxLength": 1000 },
         "nextAction": { "type": "string", "maxLength": 500 },
-        "createdAt": { "type": "string" },
-        "updatedAt": { "type": "string" }
+        "attendanceRecords": { "type": "array" },
+        "documents": { "type": "array" },
+        "history": { "type": "array" },
+        "distributionStatus": {
+          "type": "string",
+          "enum": ["distribuido", "pendente_distribuicao"]
+        },
+        "distributionMode": {
+          "type": "string",
+          "enum": ["automatico", "manual", "direto"]
+        },
+        "distributionRuleName": { "type": "string", "maxLength": 150 },
+        "distributedAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
       },
-      "required": ["id", "clientName", "clientPhone", "brokerName", "development", "status"]
+      "required": ["id", "clientName", "clientPhone", "brokerName", "development", "status", "createdAt", "updatedAt"]
     },
     "Broker": {
       "title": "Broker",
-      "description": "Real estate broker profile and goal",
+      "description": "Real estate broker profile, duty queue state, and monthly goal",
       "type": "object",
       "properties": {
-        "id": { "type": "string" },
+        "id": { "type": "string", "maxLength": 128 },
         "name": { "type": "string", "maxLength": 150 },
         "team": { "type": "string", "maxLength": 100 },
         "creci": { "type": "string", "maxLength": 50 },
         "phone": { "type": "string", "maxLength": 50 },
         "email": { "type": "string", "maxLength": 150 },
         "monthlyGoal": { "type": "number" },
-        "active": { "type": "boolean" }
+        "active": { "type": "boolean" },
+        "isDuty": { "type": "boolean" },
+        "dutyShift": { "type": "string", "enum": ["manha", "tarde", "noite", "integral"] },
+        "dutyOrder": { "type": "number" },
+        "leadsReceivedToday": { "type": "number" },
+        "maxLeadsPerDay": { "type": "number" },
+        "dutyStatus": { "type": "string", "enum": ["disponivel", "em_atendimento", "pausa", "offline"] },
+        "lastAssignedAt": { "type": "string", "maxLength": 64 }
       },
-      "required": ["id", "name"]
+      "required": ["id", "name", "active"]
     },
     "Development": {
       "title": "Development",
       "description": "Real estate development / property project",
       "type": "object",
       "properties": {
-        "id": { "type": "string" },
+        "id": { "type": "string", "maxLength": 128 },
         "name": { "type": "string", "maxLength": 150 },
         "type": { "type": "string", "maxLength": 100 },
         "developer": { "type": "string", "maxLength": 150 },
@@ -65,20 +108,20 @@
       "description": "Lead marketing origin / channel",
       "type": "object",
       "properties": {
-        "id": { "type": "string" },
+        "id": { "type": "string", "maxLength": 128 },
         "name": { "type": "string", "maxLength": 100 },
-        "category": { "type": "string" },
+        "category": { "type": "string", "enum": ["digital", "presencial", "indicacao", "parceria"] },
         "description": { "type": "string", "maxLength": 300 },
         "active": { "type": "boolean" }
       },
-      "required": ["id", "name"]
+      "required": ["id", "name", "active"]
     },
     "Team": {
       "title": "Team",
       "description": "Broker team / squad",
       "type": "object",
       "properties": {
-        "id": { "type": "string" },
+        "id": { "type": "string", "maxLength": 128 },
         "name": { "type": "string", "maxLength": 100 },
         "leader": { "type": "string", "maxLength": 100 },
         "description": { "type": "string", "maxLength": 300 }
@@ -87,69 +130,136 @@
     },
     "Task": {
       "title": "Task",
-      "description": "CRM task item",
+      "description": "CRM task item assigned to a broker",
       "type": "object",
       "properties": {
-        "id": { "type": "string" },
+        "id": { "type": "string", "maxLength": 128 },
         "title": { "type": "string", "maxLength": 150 },
         "description": { "type": "string", "maxLength": 500 },
-        "dueDate": { "type": "string" },
-        "priority": { "type": "string" },
-        "status": { "type": "string" },
-        "assignedTo": { "type": "string", "maxLength": 100 },
+        "dueDate": { "type": "string", "maxLength": 64 },
+        "priority": { "type": "string", "enum": ["baixa", "media", "alta"] },
+        "status": { "type": "string", "enum": ["pendente", "em_andamento", "concluido"] },
+        "assignedTo": { "type": "string", "maxLength": 150 },
         "relatedClient": { "type": "string", "maxLength": 150 },
-        "createdAt": { "type": "string" }
+        "createdAt": { "type": "string", "maxLength": 64 }
       },
-      "required": ["id", "title"]
+      "required": ["id", "title", "status", "assignedTo", "createdAt"]
     },
     "User": {
       "title": "User",
-      "description": "Application user credentials and role for access control",
+      "description": "Application user profile, role, and password policy metadata (no plaintext passwords)",
       "type": "object",
       "properties": {
-        "uid": { "type": "string" },
+        "uid": { "type": "string", "maxLength": 128 },
         "email": { "type": "string", "maxLength": 150 },
+        "alternativeEmail": { "type": "string", "maxLength": 150 },
         "displayName": { "type": "string", "maxLength": 150 },
         "role": { "type": "string", "enum": ["admin", "broker"] },
-        "brokerId": { "type": "string" },
+        "brokerId": { "type": "string", "maxLength": 128 },
         "brokerName": { "type": "string", "maxLength": 150 },
-        "phone": { "type": "string" },
-        "creci": { "type": "string" },
+        "phone": { "type": "string", "maxLength": 50 },
+        "creci": { "type": "string", "maxLength": 50 },
         "active": { "type": "boolean" },
-        "createdAt": { "type": "string" },
-        "mustChangePassword": { "type": "boolean" }
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "mustChangePassword": { "type": "boolean" },
+        "lastPasswordChange": { "type": "string", "maxLength": 64 },
+        "passwordExpiryDays": { "type": "number" }
       },
-      "required": ["uid", "email", "role"]
+      "required": ["uid", "email", "displayName", "role", "active", "createdAt"]
+    },
+    "DistributionRule": {
+      "title": "DistributionRule",
+      "description": "Lead routing rule for duty brokers",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 150 },
+        "active": { "type": "boolean" },
+        "priority": { "type": "number" },
+        "strategy": { "type": "string", "enum": ["round_robin", "least_loaded"] },
+        "targetDevelopment": { "type": "string", "maxLength": 150 },
+        "targetOrigin": { "type": "string", "maxLength": 100 },
+        "minValue": { "type": "number" },
+        "maxValue": { "type": "number" },
+        "eligibleBrokerIds": { "type": "array" },
+        "description": { "type": "string", "maxLength": 300 }
+      },
+      "required": ["id", "name", "active", "priority", "strategy", "eligibleBrokerIds"]
+    },
+    "DistributionSettings": {
+      "title": "DistributionSettings",
+      "description": "Global lead distribution configuration",
+      "type": "object",
+      "properties": {
+        "autoDistributionEnabled": { "type": "boolean" },
+        "defaultStrategy": { "type": "string", "enum": ["round_robin", "least_loaded"] },
+        "notifyBrokerOnWhatsapp": { "type": "boolean" },
+        "preventOverload": { "type": "boolean" },
+        "fallbackBrokerId": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["autoDistributionEnabled", "defaultStrategy", "notifyBrokerOnWhatsapp", "preventOverload"]
+    },
+    "DistributionLog": {
+      "title": "DistributionLog",
+      "description": "Audit log of lead distribution assignments",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "leadId": { "type": "string", "maxLength": 128 },
+        "leadName": { "type": "string", "maxLength": 150 },
+        "clientPhone": { "type": "string", "maxLength": 50 },
+        "brokerId": { "type": "string", "maxLength": 128 },
+        "brokerName": { "type": "string", "maxLength": 150 },
+        "mode": { "type": "string", "enum": ["automatico", "manual"] },
+        "ruleId": { "type": "string", "maxLength": 128 },
+        "ruleName": { "type": "string", "maxLength": 150 },
+        "timestamp": { "type": "string", "maxLength": 64 },
+        "development": { "type": "string", "maxLength": 150 },
+        "origin": { "type": "string", "maxLength": 100 }
+      },
+      "required": ["id", "leadId", "leadName", "brokerId", "brokerName", "mode", "ruleName", "timestamp"]
     }
   },
   "firestore": {
     "/leads/{leadId}": {
       "schema": { "$ref": "#/entities/Lead" },
-      "description": "Leads collection"
+      "description": "Leads collection (admin has full access; brokers strictly scoped to leads assigned to their brokerName)"
     },
     "/brokers/{brokerId}": {
       "schema": { "$ref": "#/entities/Broker" },
-      "description": "Brokers collection"
+      "description": "Brokers catalog and duty roster (admin writes/reads all; brokers read only own profile)"
     },
     "/developments/{devId}": {
       "schema": { "$ref": "#/entities/Development" },
-      "description": "Developments collection"
+      "description": "Developments catalog (active verified users read; admin writes)"
     },
     "/origins/{originId}": {
       "schema": { "$ref": "#/entities/Origin" },
-      "description": "Origins collection"
+      "description": "Lead marketing origins catalog (active verified users read; admin writes)"
     },
     "/teams/{teamId}": {
       "schema": { "$ref": "#/entities/Team" },
-      "description": "Teams collection"
+      "description": "Broker teams catalog (active verified users read; admin writes)"
     },
     "/tasks/{taskId}": {
       "schema": { "$ref": "#/entities/Task" },
-      "description": "Tasks collection"
+      "description": "Tasks collection (admin has full access; brokers scoped to assignedTo == brokerName)"
     },
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/User" },
-      "description": "Users credentials and role collection"
+      "description": "User role & security profile (PII isolated to owner or admin; no plaintext passwords)"
+    },
+    "/distribution_rules/{ruleId}": {
+      "schema": { "$ref": "#/entities/DistributionRule" },
+      "description": "Admin-only lead distribution rules"
+    },
+    "/distribution_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/DistributionSettings" },
+      "description": "Admin-only global lead distribution settings"
+    },
+    "/distribution_logs/{logId}": {
+      "schema": { "$ref": "#/entities/DistributionLog" },
+      "description": "Admin-only distribution audit log"
     }
   }
 }

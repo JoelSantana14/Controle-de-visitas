@@ -15,6 +15,7 @@ export type UserRole = 'admin' | 'broker';
 export interface AppUser {
   uid: string;
   email: string;
+  alternativeEmail?: string;
   displayName: string;
   role: UserRole;
   brokerId?: string;
@@ -24,7 +25,8 @@ export interface AppUser {
   active: boolean;
   createdAt: string;
   mustChangePassword?: boolean;
-  customPassword?: string;
+  lastPasswordChange?: string;
+  passwordExpiryDays?: number;
 }
 
 export interface BrokerItem {

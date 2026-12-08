@@ -26,7 +26,7 @@ import {
   UserPlus
 } from 'lucide-react';
 import { BrokerItem, DevelopmentItem, OriginItem, TeamItem, ThemeMode, BorderMode, AppUser, UserRole } from '../types';
-import { useAuth, DEFAULT_INITIAL_PASSWORD, MASTER_ADMIN_EMAIL } from '../contexts/AuthContext';
+import { useAuth, MASTER_ADMIN_EMAIL } from '../contexts/AuthContext';
 
 interface BrokersPropertiesViewProps {
   brokers: BrokerItem[];
@@ -88,7 +88,7 @@ export const BrokersPropertiesView: React.FC<BrokersPropertiesViewProps> = ({
     brokerName: '',
     phone: '',
     creci: '',
-    initialPassword: DEFAULT_INITIAL_PASSWORD,
+    initialPassword: '',
   });
   const [userCreationLoading, setUserCreationLoading] = useState(false);
   const [userCreationError, setUserCreationError] = useState<string | null>(null);
@@ -260,7 +260,7 @@ export const BrokersPropertiesView: React.FC<BrokersPropertiesViewProps> = ({
       brokerName: prefilledBroker ? prefilledBroker.name : (brokers[0]?.name || ''),
       phone: prefilledBroker ? prefilledBroker.phone : '',
       creci: prefilledBroker ? prefilledBroker.creci : '',
-      initialPassword: DEFAULT_INITIAL_PASSWORD,
+      initialPassword: '',
     });
     setIsUserModalOpen(true);
   };
@@ -282,7 +282,7 @@ export const BrokersPropertiesView: React.FC<BrokersPropertiesViewProps> = ({
       brokerName: userForm.brokerName || userForm.displayName,
       phone: userForm.phone,
       creci: userForm.creci,
-      initialPassword: userForm.initialPassword || DEFAULT_INITIAL_PASSWORD,
+      initialPassword: userForm.initialPassword,
     });
 
     setUserCreationLoading(false);
@@ -291,7 +291,7 @@ export const BrokersPropertiesView: React.FC<BrokersPropertiesViewProps> = ({
       setCreatedCredentialsModal({
         name: userForm.displayName,
         email: userForm.email,
-        password: res.initialPassword || DEFAULT_INITIAL_PASSWORD,
+        password: res.initialPassword || userForm.initialPassword,
         role: userForm.role === 'admin' ? 'Administrador' : 'Corretor',
       });
     } else {
@@ -1194,18 +1194,19 @@ export const BrokersPropertiesView: React.FC<BrokersPropertiesViewProps> = ({
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Senha Padrão Inicial
+                  Senha Inicial Temporária *
                 </label>
                 <input
-                  type="text"
+                  type="password"
                   required
+                  minLength={6}
                   value={userForm.initialPassword}
                   onChange={(e) => setUserForm({ ...userForm, initialPassword: e.target.value })}
-                  placeholder="Ex: Immo123!"
+                  placeholder="Mínimo 6 caracteres"
                   className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white font-mono"
                 />
                 <p className="text-[11px] text-slate-500 mt-1">
-                  O corretor poderá alterar esta senha no painel dele a qualquer momento.
+                  O usuário receberá um e-mail de confirmação e deverá personalizar a senha após o primeiro login.
                 </p>
               </div>
 

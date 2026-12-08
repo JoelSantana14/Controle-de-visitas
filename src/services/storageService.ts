@@ -16,6 +16,7 @@ import {
 } from '../types';
 import { INITIAL_LEADS } from '../mockData';
 import { INITIAL_BROKER_ITEMS, INITIAL_DEVELOPMENT_ITEMS, INITIAL_ORIGIN_ITEMS, INITIAL_TEAM_ITEMS, INITIAL_TASKS } from '../types';
+import { safeStorage } from '../utils/safeStorage';
 
 const STORAGE_KEYS = {
   LEADS: 'immoflow_leads',
@@ -141,198 +142,198 @@ function sanitizeTasks(raw: any[]): TaskItem[] {
 export const storageService = {
   getLeads(): Lead[] {
     try {
-      const saved = localStorage.getItem(STORAGE_KEYS.LEADS);
+      const saved = safeStorage.getItem(STORAGE_KEYS.LEADS);
       if (saved !== null) {
         return sanitizeLeads(JSON.parse(saved));
       }
     } catch (e) {
-      console.error('Erro ao ler leads do localStorage:', e);
+      console.warn('Erro ao ler leads do safeStorage:', e);
     }
     return INITIAL_LEADS;
   },
   setLeads(leads: Lead[]) {
     try {
-      localStorage.setItem(STORAGE_KEYS.LEADS, JSON.stringify(leads));
+      safeStorage.setItem(STORAGE_KEYS.LEADS, JSON.stringify(leads));
     } catch (e) {
-      console.error('Erro ao salvar leads no localStorage:', e);
+      console.warn('Erro ao salvar leads no safeStorage:', e);
     }
   },
 
   getBrokers(): BrokerItem[] {
     try {
-      const saved = localStorage.getItem(STORAGE_KEYS.BROKERS);
+      const saved = safeStorage.getItem(STORAGE_KEYS.BROKERS);
       if (saved !== null) {
         return sanitizeBrokers(JSON.parse(saved));
       }
     } catch (e) {
-      console.error('Erro ao ler corretores:', e);
+      console.warn('Erro ao ler corretores:', e);
     }
     return INITIAL_BROKER_ITEMS;
   },
   setBrokers(brokers: BrokerItem[]) {
     try {
-      localStorage.setItem(STORAGE_KEYS.BROKERS, JSON.stringify(brokers));
+      safeStorage.setItem(STORAGE_KEYS.BROKERS, JSON.stringify(brokers));
     } catch (e) {
-      console.error('Erro ao salvar corretores:', e);
+      console.warn('Erro ao salvar corretores:', e);
     }
   },
 
   getDevelopments(): DevelopmentItem[] {
     try {
-      const saved = localStorage.getItem(STORAGE_KEYS.DEVELOPMENTS);
+      const saved = safeStorage.getItem(STORAGE_KEYS.DEVELOPMENTS);
       if (saved !== null) {
         return sanitizeDevelopments(JSON.parse(saved));
       }
     } catch (e) {
-      console.error('Erro ao ler empreendimentos:', e);
+      console.warn('Erro ao ler empreendimentos:', e);
     }
     return INITIAL_DEVELOPMENT_ITEMS;
   },
   setDevelopments(devs: DevelopmentItem[]) {
     try {
-      localStorage.setItem(STORAGE_KEYS.DEVELOPMENTS, JSON.stringify(devs));
+      safeStorage.setItem(STORAGE_KEYS.DEVELOPMENTS, JSON.stringify(devs));
     } catch (e) {
-      console.error('Erro ao salvar empreendimentos:', e);
+      console.warn('Erro ao salvar empreendimentos:', e);
     }
   },
 
   getOrigins(): OriginItem[] {
     try {
-      const saved = localStorage.getItem(STORAGE_KEYS.ORIGINS);
+      const saved = safeStorage.getItem(STORAGE_KEYS.ORIGINS);
       if (saved !== null) {
         return sanitizeOrigins(JSON.parse(saved));
       }
     } catch (e) {
-      console.error('Erro ao ler origens:', e);
+      console.warn('Erro ao ler origens:', e);
     }
     return INITIAL_ORIGIN_ITEMS;
   },
   setOrigins(origins: OriginItem[]) {
     try {
-      localStorage.setItem(STORAGE_KEYS.ORIGINS, JSON.stringify(origins));
+      safeStorage.setItem(STORAGE_KEYS.ORIGINS, JSON.stringify(origins));
     } catch (e) {
-      console.error('Erro ao salvar origens:', e);
+      console.warn('Erro ao salvar origens:', e);
     }
   },
 
   getTeams(): TeamItem[] {
     try {
-      const saved = localStorage.getItem(STORAGE_KEYS.TEAMS);
+      const saved = safeStorage.getItem(STORAGE_KEYS.TEAMS);
       if (saved !== null) {
         return sanitizeTeams(JSON.parse(saved));
       }
     } catch (e) {
-      console.error('Erro ao ler equipes:', e);
+      console.warn('Erro ao ler equipes:', e);
     }
     return INITIAL_TEAM_ITEMS;
   },
   setTeams(teams: TeamItem[]) {
     try {
-      localStorage.setItem(STORAGE_KEYS.TEAMS, JSON.stringify(teams));
+      safeStorage.setItem(STORAGE_KEYS.TEAMS, JSON.stringify(teams));
     } catch (e) {
-      console.error('Erro ao salvar equipes:', e);
+      console.warn('Erro ao salvar equipes:', e);
     }
   },
 
   getTasks(): TaskItem[] {
     try {
-      const saved = localStorage.getItem(STORAGE_KEYS.TASKS);
+      const saved = safeStorage.getItem(STORAGE_KEYS.TASKS);
       if (saved !== null) {
         return sanitizeTasks(JSON.parse(saved));
       }
     } catch (e) {
-      console.error('Erro ao ler tarefas:', e);
+      console.warn('Erro ao ler tarefas:', e);
     }
     return INITIAL_TASKS;
   },
   setTasks(tasks: TaskItem[]) {
     try {
-      localStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(tasks));
+      safeStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(tasks));
     } catch (e) {
-      console.error('Erro ao salvar tarefas:', e);
+      console.warn('Erro ao salvar tarefas:', e);
     }
   },
 
   getTheme(): ThemeMode {
     try {
-      const saved = localStorage.getItem(STORAGE_KEYS.THEME);
+      const saved = safeStorage.getItem(STORAGE_KEYS.THEME);
       if (saved) return saved as ThemeMode;
     } catch (e) {}
     return 'bordo';
   },
   setTheme(theme: ThemeMode) {
     try {
-      localStorage.setItem(STORAGE_KEYS.THEME, theme);
+      safeStorage.setItem(STORAGE_KEYS.THEME, theme);
     } catch (e) {}
   },
 
   getBorderMode(): BorderMode {
     try {
-      const saved = localStorage.getItem(STORAGE_KEYS.BORDER_MODE);
+      const saved = safeStorage.getItem(STORAGE_KEYS.BORDER_MODE);
       if (saved) return saved as BorderMode;
     } catch (e) {}
     return 'destacada';
   },
   setBorderMode(mode: BorderMode) {
     try {
-      localStorage.setItem(STORAGE_KEYS.BORDER_MODE, mode);
+      safeStorage.setItem(STORAGE_KEYS.BORDER_MODE, mode);
     } catch (e) {}
   },
 
   getDistributionRules(): DistributionRule[] {
     try {
-      const saved = localStorage.getItem(STORAGE_KEYS.DISTRIBUTION_RULES);
+      const saved = safeStorage.getItem(STORAGE_KEYS.DISTRIBUTION_RULES);
       if (saved !== null) {
         return JSON.parse(saved);
       }
     } catch (e) {
-      console.error('Erro ao ler regras de distribuição:', e);
+      console.warn('Erro ao ler regras de distribuição:', e);
     }
     return INITIAL_DISTRIBUTION_RULES;
   },
   setDistributionRules(rules: DistributionRule[]) {
     try {
-      localStorage.setItem(STORAGE_KEYS.DISTRIBUTION_RULES, JSON.stringify(rules));
+      safeStorage.setItem(STORAGE_KEYS.DISTRIBUTION_RULES, JSON.stringify(rules));
     } catch (e) {
-      console.error('Erro ao salvar regras de distribuição:', e);
+      console.warn('Erro ao salvar regras de distribuição:', e);
     }
   },
 
   getDistributionSettings(): DistributionSettings {
     try {
-      const saved = localStorage.getItem(STORAGE_KEYS.DISTRIBUTION_SETTINGS);
+      const saved = safeStorage.getItem(STORAGE_KEYS.DISTRIBUTION_SETTINGS);
       if (saved !== null) {
         return { ...INITIAL_DISTRIBUTION_SETTINGS, ...JSON.parse(saved) };
       }
     } catch (e) {
-      console.error('Erro ao ler configurações de distribuição:', e);
+      console.warn('Erro ao ler configurações de distribuição:', e);
     }
     return INITIAL_DISTRIBUTION_SETTINGS;
   },
   setDistributionSettings(settings: DistributionSettings) {
     try {
-      localStorage.setItem(STORAGE_KEYS.DISTRIBUTION_SETTINGS, JSON.stringify(settings));
+      safeStorage.setItem(STORAGE_KEYS.DISTRIBUTION_SETTINGS, JSON.stringify(settings));
     } catch (e) {
-      console.error('Erro ao salvar configurações de distribuição:', e);
+      console.warn('Erro ao salvar configurações de distribuição:', e);
     }
   },
 
   getDistributionLogs(): DistributionLog[] {
     try {
-      const saved = localStorage.getItem(STORAGE_KEYS.DISTRIBUTION_LOGS);
+      const saved = safeStorage.getItem(STORAGE_KEYS.DISTRIBUTION_LOGS);
       if (saved !== null) {
         return JSON.parse(saved);
       }
     } catch (e) {
-      console.error('Erro ao ler logs de distribuição:', e);
+      console.warn('Erro ao ler logs de distribuição:', e);
     }
     return INITIAL_DISTRIBUTION_LOGS;
   },
   setDistributionLogs(logs: DistributionLog[]) {
     try {
-      localStorage.setItem(STORAGE_KEYS.DISTRIBUTION_LOGS, JSON.stringify(logs));
+      safeStorage.setItem(STORAGE_KEYS.DISTRIBUTION_LOGS, JSON.stringify(logs));
     } catch (e) {
-      console.error('Erro ao salvar logs de distribuição:', e);
+      console.warn('Erro ao salvar logs de distribuição:', e);
     }
   },
 
@@ -373,5 +374,28 @@ export const storageService = {
       console.error('Erro ao importar JSON de backup:', e);
       return false;
     }
-  }
+  },
+
+  clearSensitiveCache() {
+    const keysToRemove = [
+      STORAGE_KEYS.LEADS,
+      STORAGE_KEYS.BROKERS,
+      STORAGE_KEYS.DEVELOPMENTS,
+      STORAGE_KEYS.ORIGINS,
+      STORAGE_KEYS.TEAMS,
+      STORAGE_KEYS.TASKS,
+      STORAGE_KEYS.DISTRIBUTION_RULES,
+      STORAGE_KEYS.DISTRIBUTION_SETTINGS,
+      STORAGE_KEYS.DISTRIBUTION_LOGS,
+      'immoflow_auth_session',
+      'immoflow_master_pass',
+    ];
+    for (const key of keysToRemove) {
+      try {
+        safeStorage.removeItem(key);
+      } catch {
+        // ignore storage errors
+      }
+    }
+  },
 };

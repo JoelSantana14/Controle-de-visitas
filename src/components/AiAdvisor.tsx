@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Sparkles, Send, Bot, User, Loader2, ArrowRight } from 'lucide-react';
 import { Lead, ThemeMode, BorderMode } from '../types';
+import { auth } from '../firebase';
 
 interface AiAdvisorProps {
   leads: Lead[];
@@ -18,7 +19,7 @@ export const AiAdvisor: React.FC<AiAdvisorProps> = ({
   const [messages, setMessages] = useState<Array<{ role: 'user' | 'assistant'; content: string }>>([
     {
       role: 'assistant',
-      content: 'Olá! Sou o **CorretorIA**, seu gerente de vendas imobiliárias e especialista em funil de conversão. Posso analisar os leads em seu plantão, sugerir mensagens de WhatsApp para clientes com crédito condicionado ou pendente de documentos, e ajudar a alancar suas vendas. Como posso ajudar hoje?'
+      content: 'Olá! Sou o **CorretorIA**, seu gerente de vendas imobiliárias e especialista em funil de conversão. Posso analisar os leads em seu plantão, sugerir mensagens de WhatsApp para clientes com crédito condicionado ou pendente de documentos, e ajudar a alavancar suas vendas. Como posso ajudar hoje?'
     }
   ]);
 
@@ -32,13 +33,20 @@ export const AiAdvisor: React.FC<AiAdvisorProps> = ({
     setLoading(true);
 
     try {
+      const idToken = await auth.currentUser?.getIdToken();
+      if (!idToken) {
+        throw new Error('Sessão não autenticada.');
+      }
+
       const response = await fetch('/api/ai-analyze', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
         body: JSON.stringify({
-          prompt: textToSend,
-          leadsSummary: leads.map(l => ({
-            client: l.clientName,
+          prompt: textToSend.slice(0, 4000),
+          leadsSummary: leads.slice(0, 200).map(l => ({
             development: l.development,
             origin: l.origin,
             status: l.status,

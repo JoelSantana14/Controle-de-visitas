@@ -2,109 +2,436 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    function isValidId(id) {
-      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
-    }
-
-    function isValidLead(data) {
-      return data.keys().hasAll(['id', 'clientName', 'clientPhone', 'brokerName', 'development', 'status']) &&
-             data.id is string && data.id.size() <= 128 &&
-             data.clientName is string && data.clientName.size() <= 150 &&
-             data.clientPhone is string && data.clientPhone.size() <= 50 &&
-             data.brokerName is string && data.brokerName.size() <= 100 &&
-             data.development is string && data.development.size() <= 150 &&
-             data.status is string;
-    }
-
-    function isValidBroker(data) {
-      return data.keys().hasAll(['id', 'name']) &&
-             data.id is string && data.id.size() <= 128 &&
-             data.name is string && data.name.size() <= 150;
-    }
-
-    function isValidDevelopment(data) {
-      return data.keys().hasAll(['id', 'name']) &&
-             data.id is string && data.id.size() <= 128 &&
-             data.name is string && data.name.size() <= 150;
-    }
-
-    function isValidOrigin(data) {
-      return data.keys().hasAll(['id', 'name']) &&
-             data.id is string && data.id.size() <= 128 &&
-             data.name is string && data.name.size() <= 100;
-    }
-
-    function isValidTeam(data) {
-      return data.keys().hasAll(['id', 'name']) &&
-             data.id is string && data.id.size() <= 128 &&
-             data.name is string && data.name.size() <= 100;
-    }
-
-    function isValidTask(data) {
-      return data.keys().hasAll(['id', 'title']) &&
-             data.id is string && data.id.size() <= 128 &&
-             data.title is string && data.title.size() <= 150;
-    }
-
+    // Global safety net: default deny
     match /{document=**} {
       allow read, write: if false;
     }
 
-    match /leads/{leadId} {
-      allow read, list: if true;
-      allow create, update: if isValidId(leadId) && isValidLead(request.resource.data);
-      allow delete: if isValidId(leadId);
+    // Core primitives
+    function incoming() {
+      return request.resource.data;
     }
 
-    match /brokers/{brokerId} {
-      allow read, list: if true;
-      allow create, update: if isValidId(brokerId) && isValidBroker(request.resource.data);
-      allow delete: if isValidId(brokerId);
+    function existing() {
+      return resource.data;
     }
 
-    match /developments/{devId} {
-      allow read, list: if true;
-      allow create, update: if isValidId(devId) && isValidDevelopment(request.resource.data);
-      allow delete: if isValidId(devId);
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
-    match /origins/{originId} {
-      allow read, list: if true;
-      allow create, update: if isValidId(originId) && isValidOrigin(request.resource.data);
-      allow delete: if isValidId(originId);
+    function isSignedIn() {
+      return request.auth != null;
     }
 
-    match /teams/{teamId} {
-      allow read, list: if true;
-      allow create, update: if isValidId(teamId) && isValidTeam(request.resource.data);
-      allow delete: if isValidId(teamId);
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
     }
 
-    match /tasks/{taskId} {
-      allow read, list: if true;
-      allow create, update: if isValidId(taskId) && isValidTask(request.resource.data);
-      allow delete: if isValidId(taskId);
+    function isBootstrapAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'joelsantanaimoveis@gmail.com';
     }
 
+    function userDocPath() {
+      return /databases/$(database)/documents/users/$(request.auth.uid);
+    }
+
+    function hasUserDoc() {
+      return exists(userDocPath());
+    }
+
+    function getUserData() {
+      return get(userDocPath()).data;
+    }
+
+    function isAdmin() {
+      return isBootstrapAdmin() || (
+        isVerifiedUser() &&
+        hasUserDoc() &&
+        getUserData().role == 'admin' &&
+        getUserData().active == true
+      );
+    }
+
+    function isActiveUser() {
+      return isBootstrapAdmin() || (
+        isVerifiedUser() &&
+        hasUserDoc() &&
+        getUserData().active == true
+      );
+    }
+
+    // Validation Blueprints
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'active', 'createdAt']) &&
+        data.keys().hasOnly([
+          'uid', 'email', 'alternativeEmail', 'displayName', 'role',
+          'brokerId', 'brokerName', 'phone', 'creci', 'active',
+          'createdAt', 'mustChangePassword', 'lastPasswordChange', 'passwordExpiryDays'
+        ]) &&
+        data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 150 &&
+        (!('alternativeEmail' in data) || (data.alternativeEmail is string && data.alternativeEmail.size() <= 150)) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 150 &&
+        data.role in ['admin', 'broker'] &&
+        (!('brokerId' in data) || (data.brokerId is string && data.brokerId.size() <= 128)) &&
+        (!('brokerName' in data) || (data.brokerName is string && data.brokerName.size() <= 150)) &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 50)) &&
+        (!('creci' in data) || (data.creci is string && data.creci.size() <= 50)) &&
+        data.active is bool &&
+        data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64 &&
+        (!('mustChangePassword' in data) || data.mustChangePassword is bool) &&
+        (!('lastPasswordChange' in data) || (data.lastPasswordChange is string && data.lastPasswordChange.size() <= 64)) &&
+        (!('passwordExpiryDays' in data) || (data.passwordExpiryDays is number && data.passwordExpiryDays >= 0 && data.passwordExpiryDays <= 3650));
+    }
+
+    function isValidLead(data) {
+      return data.keys().hasAll(['id', 'clientName', 'clientPhone', 'brokerName', 'development', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'clientName', 'clientPhone', 'clientEmail', 'brokerName', 'brokerUid',
+          'development', 'origin', 'status', 'propertyUnit', 'propertyValue',
+          'commissionRate', 'visitDate', 'notes', 'pastaStatus', 'creditStatus',
+          'rejectionReason', 'rejectionDetails', 'nextAction', 'attendanceRecords',
+          'createdAt', 'updatedAt', 'documents', 'history',
+          'distributionStatus', 'distributionMode', 'distributionRuleName', 'distributedAt'
+        ]) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 128 &&
+        data.clientName is string && data.clientName.size() >= 1 && data.clientName.size() <= 150 &&
+        data.clientPhone is string && data.clientPhone.size() >= 1 && data.clientPhone.size() <= 50 &&
+        (!('clientEmail' in data) || (data.clientEmail is string && data.clientEmail.size() <= 150)) &&
+        data.brokerName is string && data.brokerName.size() >= 1 && data.brokerName.size() <= 150 &&
+        (!('brokerUid' in data) || (data.brokerUid is string && data.brokerUid.size() <= 128)) &&
+        data.development is string && data.development.size() >= 1 && data.development.size() <= 150 &&
+        (!('origin' in data) || (data.origin is string && data.origin.size() <= 100)) &&
+        data.status in ['lead', 'visita_plantao', 'montagem_pasta', 'credito_condicionado', 'credito_reprovado', 'credito_aprovado', 'venda_realizada'] &&
+        (!('propertyUnit' in data) || (data.propertyUnit is string && data.propertyUnit.size() <= 50)) &&
+        (!('propertyValue' in data) || (data.propertyValue is number && data.propertyValue >= 0)) &&
+        (!('commissionRate' in data) || (data.commissionRate is number && data.commissionRate >= 0 && data.commissionRate <= 100)) &&
+        (!('visitDate' in data) || (data.visitDate is string && data.visitDate.size() <= 64)) &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 2000)) &&
+        (!('pastaStatus' in data) || data.pastaStatus in ['completa', 'incompleta', 'em_atendimento', 'visita']) &&
+        (!('creditStatus' in data) || data.creditStatus in ['em_atendimento', 'visita', 'aprovado', 'condicionado', 'reprovado']) &&
+        (!('rejectionReason' in data) || data.rejectionReason in ['bacen', 'comprometimento_renda', 'spc_serasa', 'conres', 'scr', 'outros']) &&
+        (!('rejectionDetails' in data) || (data.rejectionDetails is string && data.rejectionDetails.size() <= 1000)) &&
+        (!('nextAction' in data) || (data.nextAction is string && data.nextAction.size() <= 500)) &&
+        (!('attendanceRecords' in data) || (data.attendanceRecords is list && data.attendanceRecords.size() <= 200 && (data.attendanceRecords.size() == 0 || data.attendanceRecords[0] is map))) &&
+        (!('documents' in data) || (data.documents is list && data.documents.size() <= 100 && (data.documents.size() == 0 || data.documents[0] is map))) &&
+        (!('history' in data) || (data.history is list && data.history.size() <= 300 && (data.history.size() == 0 || data.history[0] is map))) &&
+        (!('distributionStatus' in data) || data.distributionStatus in ['distribuido', 'pendente_distribuicao']) &&
+        (!('distributionMode' in data) || data.distributionMode in ['automatico', 'manual', 'direto']) &&
+        (!('distributionRuleName' in data) || (data.distributionRuleName is string && data.distributionRuleName.size() <= 150)) &&
+        (!('distributedAt' in data) || (data.distributedAt is string && data.distributedAt.size() <= 64)) &&
+        data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64 &&
+        data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64;
+    }
+
+    function isValidBroker(data) {
+      return data.keys().hasAll(['id', 'name', 'active']) &&
+        data.keys().hasOnly([
+          'id', 'name', 'team', 'creci', 'phone', 'email', 'monthlyGoal',
+          'active', 'isDuty', 'dutyShift', 'dutyOrder', 'leadsReceivedToday',
+          'maxLeadsPerDay', 'dutyStatus', 'lastAssignedAt'
+        ]) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 128 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 150 &&
+        (!('team' in data) || (data.team is string && data.team.size() <= 100)) &&
+        (!('creci' in data) || (data.creci is string && data.creci.size() <= 50)) &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 50)) &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 150)) &&
+        (!('monthlyGoal' in data) || (data.monthlyGoal is number && data.monthlyGoal >= 0)) &&
+        data.active is bool &&
+        (!('isDuty' in data) || data.isDuty is bool) &&
+        (!('dutyShift' in data) || data.dutyShift in ['manha', 'tarde', 'noite', 'integral']) &&
+        (!('dutyOrder' in data) || (data.dutyOrder is number && data.dutyOrder >= 0)) &&
+        (!('leadsReceivedToday' in data) || (data.leadsReceivedToday is number && data.leadsReceivedToday >= 0)) &&
+        (!('maxLeadsPerDay' in data) || (data.maxLeadsPerDay is number && data.maxLeadsPerDay >= 0)) &&
+        (!('dutyStatus' in data) || data.dutyStatus in ['disponivel', 'em_atendimento', 'pausa', 'offline']) &&
+        (!('lastAssignedAt' in data) || (data.lastAssignedAt is string && data.lastAssignedAt.size() <= 64));
+    }
+
+    function isValidDevelopment(data) {
+      return data.keys().hasAll(['id', 'name']) &&
+        data.keys().hasOnly(['id', 'name', 'type', 'developer', 'address', 'unitsTotal', 'unitsAvailable', 'priceRange', 'estimatedVGV', 'status']) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 128 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 150 &&
+        (!('type' in data) || (data.type is string && data.type.size() <= 100)) &&
+        (!('developer' in data) || (data.developer is string && data.developer.size() <= 150)) &&
+        (!('address' in data) || (data.address is string && data.address.size() <= 250)) &&
+        (!('unitsTotal' in data) || (data.unitsTotal is number && data.unitsTotal >= 0)) &&
+        (!('unitsAvailable' in data) || (data.unitsAvailable is number && data.unitsAvailable >= 0)) &&
+        (!('priceRange' in data) || (data.priceRange is string && data.priceRange.size() <= 100)) &&
+        (!('estimatedVGV' in data) || (data.estimatedVGV is number && data.estimatedVGV >= 0)) &&
+        (!('status' in data) || data.status in ['lancamento', 'obras', 'pronto']);
+    }
+
+    function isValidOrigin(data) {
+      return data.keys().hasAll(['id', 'name', 'active']) &&
+        data.keys().hasOnly(['id', 'name', 'category', 'description', 'active']) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 128 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        (!('category' in data) || data.category in ['digital', 'presencial', 'indicacao', 'parceria']) &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 300)) &&
+        data.active is bool;
+    }
+
+    function isValidTeam(data) {
+      return data.keys().hasAll(['id', 'name']) &&
+        data.keys().hasOnly(['id', 'name', 'leader', 'description']) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 128 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        (!('leader' in data) || (data.leader is string && data.leader.size() <= 100)) &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 300));
+    }
+
+    function isValidTask(data) {
+      return data.keys().hasAll(['id', 'title', 'status', 'assignedTo', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'title', 'description', 'dueDate', 'priority', 'status', 'assignedTo', 'relatedClient', 'createdAt']) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 128 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 150 &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 500)) &&
+        (!('dueDate' in data) || (data.dueDate is string && data.dueDate.size() <= 64)) &&
+        (!('priority' in data) || data.priority in ['baixa', 'media', 'alta']) &&
+        data.status in ['pendente', 'em_andamento', 'concluido'] &&
+        data.assignedTo is string && data.assignedTo.size() >= 1 && data.assignedTo.size() <= 150 &&
+        (!('relatedClient' in data) || (data.relatedClient is string && data.relatedClient.size() <= 150)) &&
+        data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64;
+    }
+
+    function isValidDistributionRule(data) {
+      return data.keys().hasAll(['id', 'name', 'active', 'priority', 'strategy', 'eligibleBrokerIds']) &&
+        data.keys().hasOnly(['id', 'name', 'active', 'priority', 'strategy', 'targetDevelopment', 'targetOrigin', 'minValue', 'maxValue', 'eligibleBrokerIds', 'description']) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 128 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 150 &&
+        data.active is bool &&
+        data.priority is number && data.priority >= 0 &&
+        data.strategy in ['round_robin', 'least_loaded'] &&
+        (!('targetDevelopment' in data) || (data.targetDevelopment is string && data.targetDevelopment.size() <= 150)) &&
+        (!('targetOrigin' in data) || (data.targetOrigin is string && data.targetOrigin.size() <= 100)) &&
+        (!('minValue' in data) || (data.minValue is number && data.minValue >= 0)) &&
+        (!('maxValue' in data) || (data.maxValue is number && data.maxValue >= 0)) &&
+        data.eligibleBrokerIds is list && data.eligibleBrokerIds.size() <= 100 && (data.eligibleBrokerIds.size() == 0 || data.eligibleBrokerIds[0] is string) &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 300));
+    }
+
+    function isValidDistributionSettings(data) {
+      return data.keys().hasAll(['autoDistributionEnabled', 'defaultStrategy', 'notifyBrokerOnWhatsapp', 'preventOverload']) &&
+        data.keys().hasOnly(['autoDistributionEnabled', 'defaultStrategy', 'notifyBrokerOnWhatsapp', 'preventOverload', 'fallbackBrokerId']) &&
+        data.autoDistributionEnabled is bool &&
+        data.defaultStrategy in ['round_robin', 'least_loaded'] &&
+        data.notifyBrokerOnWhatsapp is bool &&
+        data.preventOverload is bool &&
+        (!('fallbackBrokerId' in data) || (data.fallbackBrokerId is string && data.fallbackBrokerId.size() <= 128));
+    }
+
+    function isValidDistributionLog(data) {
+      return data.keys().hasAll(['id', 'leadId', 'leadName', 'brokerId', 'brokerName', 'mode', 'ruleName', 'timestamp']) &&
+        data.keys().hasOnly(['id', 'leadId', 'leadName', 'clientPhone', 'brokerId', 'brokerName', 'mode', 'ruleId', 'ruleName', 'timestamp', 'development', 'origin']) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 128 &&
+        data.leadId is string && data.leadId.size() >= 1 && data.leadId.size() <= 128 &&
+        data.leadName is string && data.leadName.size() >= 1 && data.leadName.size() <= 150 &&
+        (!('clientPhone' in data) || (data.clientPhone is string && data.clientPhone.size() <= 50)) &&
+        data.brokerId is string && data.brokerId.size() >= 1 && data.brokerId.size() <= 128 &&
+        data.brokerName is string && data.brokerName.size() >= 1 && data.brokerName.size() <= 150 &&
+        data.mode in ['automatico', 'manual'] &&
+        (!('ruleId' in data) || (data.ruleId is string && data.ruleId.size() <= 128)) &&
+        data.ruleName is string && data.ruleName.size() >= 1 && data.ruleName.size() <= 150 &&
+        data.timestamp is string && data.timestamp.size() >= 1 && data.timestamp.size() <= 64 &&
+        (!('development' in data) || (data.development is string && data.development.size() <= 150)) &&
+        (!('origin' in data) || (data.origin is string && data.origin.size() <= 100));
+    }
+
+    // Connection probe document
+    match /test/{docId} {
+      allow get: if isValidId(docId) && docId == 'connection';
+      allow list, write: if false;
+    }
+
+    // Users (Strict PII isolation, role protection, zero plaintext passwords)
     match /users/{userId} {
-      allow read, list: if true;
-      allow create, update: if isValidId(userId);
-      allow delete: if isValidId(userId);
+      allow get: if isVerifiedUser() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser() && isValidId(userId) && isValidUser(incoming()) && (
+        (isAdmin() && incoming().uid == userId) ||
+        (request.auth.uid == userId && incoming().uid == request.auth.uid && incoming().role == 'broker' && incoming().active == true)
+      );
+      allow update: if isVerifiedUser() && isValidId(userId) && isValidUser(incoming()) && (
+        isAdmin() ||
+        (
+          request.auth.uid == userId &&
+          existing().active == true &&
+          incoming().uid == existing().uid &&
+          incoming().email == existing().email &&
+          incoming().role == existing().role &&
+          incoming().active == existing().active &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'alternativeEmail', 'passwordExpiryDays', 'lastPasswordChange',
+            'mustChangePassword', 'displayName', 'phone', 'creci'
+          ])
+        )
+      );
+      allow delete: if isAdmin() && isValidId(userId) && userId != request.auth.uid && existing().email != 'joelsantanaimoveis@gmail.com';
     }
 
+    // Leads (Admin full access; verified active brokers strictly scoped to their own leads)
+    match /leads/{leadId} {
+      allow get: if isValidId(leadId) && (
+        isAdmin() ||
+        (isActiveUser() && hasUserDoc() && existing().brokerName == getUserData().brokerName)
+      );
+      allow list: if isAdmin() || (
+        isActiveUser() && hasUserDoc() && resource.data.brokerName == getUserData().brokerName
+      );
+      allow create: if isActiveUser() && isValidId(leadId) && isValidLead(incoming()) && incoming().id == leadId && (
+        isAdmin() ||
+        (hasUserDoc() && incoming().brokerName == getUserData().brokerName)
+      );
+      allow update: if isActiveUser() && isValidId(leadId) && isValidLead(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt && (
+          isAdmin() ||
+          (
+            hasUserDoc() &&
+            existing().brokerName == getUserData().brokerName &&
+            incoming().brokerName == existing().brokerName &&
+            existing().status != 'venda_realizada' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'clientName', 'clientPhone', 'clientEmail', 'development', 'origin',
+              'status', 'propertyUnit', 'propertyValue', 'commissionRate', 'visitDate',
+              'notes', 'pastaStatus', 'creditStatus', 'rejectionReason', 'rejectionDetails',
+              'nextAction', 'attendanceRecords', 'updatedAt', 'documents', 'history'
+            ])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(leadId);
+    }
+
+    // Brokers (Admin full access; brokers can read only their own broker card to protect PII)
+    match /brokers/{brokerId} {
+      allow get: if isValidId(brokerId) && (
+        isAdmin() ||
+        (isActiveUser() && hasUserDoc() && existing().name == getUserData().brokerName)
+      );
+      allow list: if isAdmin() || (
+        isActiveUser() && hasUserDoc() && resource.data.name == getUserData().brokerName
+      );
+      allow create: if isAdmin() && isValidId(brokerId) && isValidBroker(incoming()) && incoming().id == brokerId;
+      allow update: if isAdmin() && isValidId(brokerId) && isValidBroker(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'team', 'creci', 'phone', 'email', 'monthlyGoal', 'active',
+          'isDuty', 'dutyShift', 'dutyOrder', 'leadsReceivedToday', 'maxLeadsPerDay',
+          'dutyStatus', 'lastAssignedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(brokerId);
+    }
+
+    // Developments (Active verified users read; admin writes)
+    match /developments/{devId} {
+      allow get: if isValidId(devId) && isActiveUser();
+      allow list: if isActiveUser();
+      allow create: if isAdmin() && isValidId(devId) && isValidDevelopment(incoming()) && incoming().id == devId;
+      allow update: if isAdmin() && isValidId(devId) && isValidDevelopment(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'type', 'developer', 'address', 'unitsTotal', 'unitsAvailable',
+          'priceRange', 'estimatedVGV', 'status'
+        ]);
+      allow delete: if isAdmin() && isValidId(devId);
+    }
+
+    // Origins (Active verified users read; admin writes)
+    match /origins/{originId} {
+      allow get: if isValidId(originId) && isActiveUser();
+      allow list: if isActiveUser();
+      allow create: if isAdmin() && isValidId(originId) && isValidOrigin(incoming()) && incoming().id == originId;
+      allow update: if isAdmin() && isValidId(originId) && isValidOrigin(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'description', 'active']);
+      allow delete: if isAdmin() && isValidId(originId);
+    }
+
+    // Teams (Active verified users read; admin writes)
+    match /teams/{teamId} {
+      allow get: if isValidId(teamId) && isActiveUser();
+      allow list: if isActiveUser();
+      allow create: if isAdmin() && isValidId(teamId) && isValidTeam(incoming()) && incoming().id == teamId;
+      allow update: if isAdmin() && isValidId(teamId) && isValidTeam(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'leader', 'description']);
+      allow delete: if isAdmin() && isValidId(teamId);
+    }
+
+    // Tasks (Admin full access; brokers strictly scoped to their own tasks)
+    match /tasks/{taskId} {
+      allow get: if isValidId(taskId) && (
+        isAdmin() ||
+        (isActiveUser() && hasUserDoc() && existing().assignedTo == getUserData().brokerName)
+      );
+      allow list: if isAdmin() || (
+        isActiveUser() && hasUserDoc() && resource.data.assignedTo == getUserData().brokerName
+      );
+      allow create: if isActiveUser() && isValidId(taskId) && isValidTask(incoming()) && incoming().id == taskId && (
+        isAdmin() ||
+        (hasUserDoc() && incoming().assignedTo == getUserData().brokerName)
+      );
+      allow update: if isActiveUser() && isValidId(taskId) && isValidTask(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt && (
+          isAdmin() ||
+          (
+            hasUserDoc() &&
+            existing().assignedTo == getUserData().brokerName &&
+            incoming().assignedTo == existing().assignedTo &&
+            existing().status != 'concluido' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'description', 'dueDate', 'priority', 'status', 'relatedClient'
+            ])
+          )
+        );
+      allow delete: if isValidId(taskId) && (
+        isAdmin() ||
+        (isActiveUser() && hasUserDoc() && existing().assignedTo == getUserData().brokerName)
+      );
+    }
+
+    // Distribution Rules, Settings & Logs (Strictly Admin-only)
     match /distribution_rules/{ruleId} {
-      allow read, list: if true;
-      allow create, update, delete: if isValidId(ruleId);
+      allow get: if isAdmin() && isValidId(ruleId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(ruleId) && isValidDistributionRule(incoming()) && incoming().id == ruleId;
+      allow update: if isAdmin() && isValidId(ruleId) && isValidDistributionRule(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'active', 'priority', 'strategy', 'targetDevelopment',
+          'targetOrigin', 'minValue', 'maxValue', 'eligibleBrokerIds', 'description'
+        ]);
+      allow delete: if isAdmin() && isValidId(ruleId);
     }
 
     match /distribution_settings/{settingId} {
-      allow read, list: if true;
-      allow create, update, delete: if isValidId(settingId);
+      allow get: if isAdmin() && isValidId(settingId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(settingId) && isValidDistributionSettings(incoming());
+      allow update: if isAdmin() && isValidId(settingId) && isValidDistributionSettings(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'autoDistributionEnabled', 'defaultStrategy', 'notifyBrokerOnWhatsapp',
+          'preventOverload', 'fallbackBrokerId'
+        ]);
+      allow delete: if isAdmin() && isValidId(settingId);
     }
 
     match /distribution_logs/{logId} {
-      allow read, list: if true;
-      allow create, update, delete: if isValidId(logId);
+      allow get: if isAdmin() && isValidId(logId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(logId) && isValidDistributionLog(incoming()) && incoming().id == logId;
+      allow update: if isAdmin() && isValidId(logId) && isValidDistributionLog(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'leadId', 'leadName', 'clientPhone', 'brokerId', 'brokerName',
+          'mode', 'ruleId', 'ruleName', 'timestamp', 'development', 'origin'
+        ]);
+      allow delete: if isAdmin() && isValidId(logId);
     }
   }
 }

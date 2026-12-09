@@ -7,6 +7,7 @@ import {
   TaskItem, 
   ThemeMode, 
   BorderMode,
+  ColorMode,
   DistributionRule,
   DistributionSettings,
   DistributionLog,
@@ -27,6 +28,7 @@ const STORAGE_KEYS = {
   TASKS: 'immoflow_tasks',
   THEME: 'immoflow_theme',
   BORDER_MODE: 'immoflow_border_mode',
+  COLOR_MODE: 'immoflow_color_mode',
   DISTRIBUTION_RULES: 'immoflow_distribution_rules',
   DISTRIBUTION_SETTINGS: 'immoflow_distribution_settings',
   DISTRIBUTION_LOGS: 'immoflow_distribution_logs',
@@ -277,6 +279,22 @@ export const storageService = {
   setBorderMode(mode: BorderMode) {
     try {
       safeStorage.setItem(STORAGE_KEYS.BORDER_MODE, mode);
+    } catch (e) {}
+  },
+
+  getColorMode(): ColorMode {
+    try {
+      const saved = safeStorage.getItem(STORAGE_KEYS.COLOR_MODE);
+      if (saved === 'light' || saved === 'dark') return saved;
+      if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches) {
+        return 'dark';
+      }
+    } catch (e) {}
+    return 'light';
+  },
+  setColorMode(mode: ColorMode) {
+    try {
+      safeStorage.setItem(STORAGE_KEYS.COLOR_MODE, mode);
     } catch (e) {}
   },
 

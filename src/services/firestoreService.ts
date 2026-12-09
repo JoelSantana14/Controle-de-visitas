@@ -16,6 +16,7 @@ import {
   DevelopmentItem,
   OriginItem,
   TeamItem,
+  PartnerAgencyItem,
   TaskItem,
   AppUser,
   DistributionRule,
@@ -28,6 +29,7 @@ import {
   INITIAL_DEVELOPMENT_ITEMS,
   INITIAL_ORIGIN_ITEMS,
   INITIAL_TEAM_ITEMS,
+  INITIAL_PARTNER_AGENCIES,
   INITIAL_TASKS,
 } from '../types';
 import { INITIAL_LEADS } from '../mockData';
@@ -153,6 +155,12 @@ export async function seedInitialDataIfNeeded(isAdmin: boolean) {
     if (teamsSnap.empty) {
       for (const t of INITIAL_TEAM_ITEMS) {
         await setDoc(doc(db, 'teams', t.id), stripUndefined(t));
+      }
+    }
+    const partnerSnap = await getDocs(query(collection(db, 'partner_agencies'), limit(1)));
+    if (partnerSnap.empty) {
+      for (const pa of INITIAL_PARTNER_AGENCIES) {
+        await setDoc(doc(db, 'partner_agencies', pa.id), stripUndefined(pa));
       }
     }
     const tasksSnap = await getDocs(query(collection(db, 'tasks'), limit(1)));
@@ -307,6 +315,27 @@ export const firestoreService = {
     );
   },
 
+  subscribePartnerAgencies(callback: (agencies: PartnerAgencyItem[]) => void, onError?: (err: any) => void) {
+    const path = 'partner_agencies';
+    return onSnapshot(
+      query(collection(db, path), limit(200)),
+      (snapshot) => {
+        const items: PartnerAgencyItem[] = [];
+        snapshot.forEach((docSnap) => {
+          items.push(docSnap.data() as PartnerAgencyItem);
+        });
+        callback(items);
+      },
+      (error) => {
+        try {
+          handleFirestoreError(error, OperationType.LIST, path);
+        } catch (e) {
+          if (onError) onError(e);
+        }
+      }
+    );
+  },
+
   subscribeTasks(
     isAdmin: boolean,
     brokerName: string,
@@ -418,6 +447,26 @@ export const firestoreService = {
     const path = `teams/${teamId}`;
     try {
       await deleteDoc(doc(db, 'teams', teamId));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, path);
+    }
+  },
+
+  savePartnerAgency: async (agency: PartnerAgencyItem) => {
+    const path = `partner_agencies/${agency.id}`;
+    try {
+      await setDoc(doc(db, 'partner_agencies', agency.id), stripUndefined({
+        ...agency,
+        active: agency.active ?? true,
+      }));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, path);
+    }
+  },
+  deletePartnerAgency: async (agencyId: string) => {
+    const path = `partner_agencies/${agencyId}`;
+    try {
+      await deleteDoc(doc(db, 'partner_agencies', agencyId));
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, path);
     }

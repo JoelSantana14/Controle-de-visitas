@@ -151,10 +151,8 @@ export const LeadsTable: React.FC<LeadsTableProps> = ({
 
   const borderClass =
     borderMode === 'destacada'
-      ? theme === 'bordo'
-        ? 'border-2 border-rose-800/50 shadow-md'
-        : 'border-2 border-blue-600/50 shadow-md'
-      : 'border border-slate-200 dark:border-slate-800 shadow-xs';
+      ? 'border border-slate-300/90 dark:border-slate-700/80 shadow-xs'
+      : 'border border-slate-200/80 dark:border-slate-800/90';
 
   const primaryBtnClass =
     theme === 'bordo'
@@ -162,16 +160,16 @@ export const LeadsTable: React.FC<LeadsTableProps> = ({
       : theme === 'esmeralda'
         ? 'bg-emerald-700 hover:bg-emerald-800 text-white'
         : theme === 'dourado'
-          ? 'bg-amber-600 hover:bg-amber-700 text-white'
-          : 'bg-blue-600 hover:bg-blue-700 text-white';
+          ? 'bg-amber-700 hover:bg-amber-600 text-white'
+          : 'bg-blue-700 hover:bg-blue-600 text-white';
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-300">
+    <div className="space-y-5 animate-in fade-in duration-200">
       {/* Header & Controls */}
-      <div className={`bg-white dark:bg-slate-900 ${borderClass} rounded-2xl p-6 space-y-4`}>
+      <div className={`bg-white dark:bg-[#111622] ${borderClass} rounded-2xl p-6 space-y-4`}>
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+            <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
               Tabela Completa de Leads & Clientes
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -377,12 +375,12 @@ export const LeadsTable: React.FC<LeadsTableProps> = ({
 
         <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 pt-1">
           <span>
-            Exibindo <strong className="text-slate-800 dark:text-slate-200">{filteredLeads.length}</strong> de{' '}
-            <strong className="text-slate-800 dark:text-slate-200">{leads.length}</strong> leads
+            Exibindo <strong className="font-mono tabular-nums text-slate-900 dark:text-white">{filteredLeads.length}</strong> de{' '}
+            <strong className="font-mono tabular-nums text-slate-900 dark:text-white">{leads.length}</strong> leads
           </span>
           <span>
             VGV Filtrado:{' '}
-            <strong className="text-slate-800 dark:text-slate-200">
+            <strong className="font-mono tabular-nums text-slate-900 dark:text-white">
               {formatCurrency(filteredLeads.reduce((acc, l) => acc + (l.propertyValue || 0), 0))}
             </strong>
           </span>
@@ -390,11 +388,11 @@ export const LeadsTable: React.FC<LeadsTableProps> = ({
       </div>
 
       {/* Leads Table Card */}
-      <div className={`bg-white dark:bg-slate-900 ${borderClass} rounded-2xl shadow-sm overflow-hidden`}>
+      <div className={`bg-white dark:bg-[#111622] ${borderClass} rounded-2xl overflow-hidden`}>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead>
-              <tr className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+              <tr className="bg-slate-50 dark:bg-slate-900/70 border-b border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400">
                 <th className="py-3 px-4">Cliente / Contato</th>
                 <th className="py-3 px-4">Empreendimento</th>
                 <th className="py-3 px-4">Origem</th>
@@ -405,7 +403,7 @@ export const LeadsTable: React.FC<LeadsTableProps> = ({
                 <th className="py-3 px-4 text-center">Ações</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+            <tbody className="divide-y divide-slate-200/80 dark:divide-slate-800">
               {filteredLeads.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="text-center py-12 text-slate-400">
@@ -419,18 +417,18 @@ export const LeadsTable: React.FC<LeadsTableProps> = ({
                   return (
                     <tr
                       key={lead.id}
-                      className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
+                      className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors"
                     >
                       <td className="py-3 px-4">
                         <div
                           onClick={() => onSelectLead(lead)}
-                          className="font-semibold text-slate-900 dark:text-white cursor-pointer hover:text-rose-700 dark:hover:text-rose-400"
+                          className="font-semibold text-slate-900 dark:text-white cursor-pointer hover:text-rose-800 dark:hover:text-rose-400"
                         >
                           {lead.clientName}
                         </div>
-                        <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-2 mt-0.5">
+                        <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5 mt-0.5 font-mono tabular-nums">
                           <span>{lead.clientPhone}</span>
-                          {lead.clientEmail && <span>• {lead.clientEmail}</span>}
+                          {lead.clientEmail && <span className="font-sans">· {lead.clientEmail}</span>}
                         </div>
                       </td>
 
@@ -447,14 +445,14 @@ export const LeadsTable: React.FC<LeadsTableProps> = ({
                         {lead.brokerName}
                       </td>
 
-                      <td className="py-3 px-4 text-xs">
+                      <td className="py-3 px-4 text-xs font-mono tabular-nums">
                         {visitLabel ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-medium">
-                            <Calendar className="w-3 h-3" />
+                          <span className="inline-flex items-center gap-1 text-indigo-700 dark:text-indigo-300 font-medium">
+                            <Calendar className="w-3.5 h-3.5 shrink-0" />
                             {visitLabel}
                           </span>
                         ) : (
-                          <span className="text-slate-400">Não agendada</span>
+                          <span className="font-sans text-slate-400">Não agendada</span>
                         )}
                       </td>
 
@@ -462,7 +460,7 @@ export const LeadsTable: React.FC<LeadsTableProps> = ({
                         <select
                           value={lead.status}
                           onChange={(e) => onUpdateStatus(lead.id, e.target.value as PipelineStage)}
-                          className={`text-xs font-semibold px-2.5 py-1 rounded-full ${stage.bg} ${stage.color} border ${stage.border} focus:outline-none cursor-pointer`}
+                          className={`text-xs font-semibold px-2.5 py-1 rounded-lg ${stage.bg} ${stage.color} border ${stage.border} focus:outline-none cursor-pointer`}
                         >
                           {Object.entries(STAGE_CONFIG).map(([sKey, sConf]) => (
                             <option key={sKey} value={sKey}>
@@ -472,7 +470,7 @@ export const LeadsTable: React.FC<LeadsTableProps> = ({
                         </select>
                       </td>
 
-                      <td className="py-3 px-4 text-right font-bold text-slate-900 dark:text-white">
+                      <td className="py-3 px-4 text-right font-mono tabular-nums font-bold text-slate-900 dark:text-white">
                         {formatCurrency(lead.propertyValue)}
                       </td>
 

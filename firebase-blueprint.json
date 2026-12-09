@@ -118,7 +118,7 @@
     },
     "Team": {
       "title": "Team",
-      "description": "Broker team / squad",
+      "description": "House broker team / squad",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128 },
@@ -127,6 +127,25 @@
         "description": { "type": "string", "maxLength": 300 }
       },
       "required": ["id", "name"]
+    },
+    "PartnerAgency": {
+      "title": "PartnerAgency",
+      "description": "Partner real estate agency for co-brokerage and shared inventory",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 150 },
+        "cnpj": { "type": "string", "maxLength": 30 },
+        "creci": { "type": "string", "maxLength": 50 },
+        "responsibleName": { "type": "string", "maxLength": 150 },
+        "phone": { "type": "string", "maxLength": 50 },
+        "email": { "type": "string", "maxLength": 150 },
+        "city": { "type": "string", "maxLength": 150 },
+        "commissionRate": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 500 },
+        "active": { "type": "boolean" }
+      },
+      "required": ["id", "name", "active"]
     },
     "Task": {
       "title": "Task",
@@ -239,7 +258,11 @@
     },
     "/teams/{teamId}": {
       "schema": { "$ref": "#/entities/Team" },
-      "description": "Broker teams catalog (active verified users read; admin writes)"
+      "description": "House broker teams catalog (active verified users read; admin writes)"
+    },
+    "/partner_agencies/{agencyId}": {
+      "schema": { "$ref": "#/entities/PartnerAgency" },
+      "description": "Partner real estate agencies catalog (strictly admin read/write to isolate partner contact PII)"
     },
     "/tasks/{taskId}": {
       "schema": { "$ref": "#/entities/Task" },

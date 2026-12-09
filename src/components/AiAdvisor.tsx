@@ -100,69 +100,59 @@ export const AiAdvisor: React.FC<AiAdvisorProps> = ({
     'Resumo do desempenho dos corretores e origens mais rentáveis'
   ];
 
-  const getHeaderGradient = () => {
-    switch (theme) {
-      case 'bordo': return 'from-rose-950 via-rose-900 to-rose-800';
-      case 'azul': return 'from-blue-700 via-blue-800 to-indigo-900';
-      case 'esmeralda': return 'from-emerald-800 via-emerald-900 to-teal-950';
-      case 'dourado': return 'from-amber-700 via-amber-800 to-yellow-950';
-    }
-  };
-
   const getContainerBorder = () => {
     if (borderMode === 'destacada') {
-      switch (theme) {
-        case 'bordo': return 'border-2 border-rose-300 dark:border-rose-900/60 shadow-md';
-        case 'azul': return 'border-2 border-blue-300 dark:border-blue-900/60 shadow-md';
-        case 'esmeralda': return 'border-2 border-emerald-300 dark:border-emerald-900/60 shadow-md';
-        case 'dourado': return 'border-2 border-amber-300 dark:border-amber-900/60 shadow-md';
-      }
+      return 'border border-slate-300/90 dark:border-slate-700/80 shadow-xs';
     }
-    return 'border border-slate-200 dark:border-slate-800 shadow-sm';
+    return 'border border-slate-200/80 dark:border-slate-800/90';
   };
 
   const getButtonBg = () => {
     switch (theme) {
       case 'bordo': return 'bg-rose-900 hover:bg-rose-800 text-white';
-      case 'azul': return 'bg-blue-600 hover:bg-blue-700 text-white';
+      case 'azul': return 'bg-blue-700 hover:bg-blue-600 text-white';
       case 'esmeralda': return 'bg-emerald-700 hover:bg-emerald-800 text-white';
-      case 'dourado': return 'bg-amber-600 hover:bg-amber-700 text-white';
+      case 'dourado': return 'bg-amber-700 hover:bg-amber-600 text-white';
     }
   };
 
   return (
-    <div className="space-y-6 max-w-4xl mx-auto animate-in fade-in duration-300">
+    <div className="space-y-5 max-w-4xl mx-auto animate-in fade-in duration-200">
       
-      {/* Header */}
-      <div className={`bg-gradient-to-r ${getHeaderGradient()} rounded-2xl p-6 text-white shadow-lg`}>
-        <div className="flex items-center gap-3 mb-2">
-          <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center">
-            <Sparkles className="w-5 h-5 text-white" />
+      {/* Architectural Header */}
+      <div className={`bg-white dark:bg-[#111622] ${getContainerBorder()} rounded-2xl p-6`}>
+        <div className="flex items-center gap-3.5">
+          <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${getButtonBg()}`}>
+            <Sparkles className="w-5 h-5" />
           </div>
           <div>
-            <h2 className="text-xl font-bold">CorretorIA - Assistente Imobiliário Inteligente</h2>
-            <p className="text-xs text-rose-100/80">Inteligência artificial integrada para gestão de leads, crédito e fechamentos</p>
+            <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+              CorretorIA · Assistente Comercial
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Análise de gargalos do funil, scripts de WhatsApp e priorização estratégica de atendimento.
+            </p>
           </div>
         </div>
       </div>
 
-      {/* Quick Prompt Chips */}
+      {/* Quick Prompt Actions */}
       <div className="flex flex-wrap gap-2">
         {quickPrompts.map((qp, idx) => (
           <button
             key={idx}
             onClick={() => handleSend(qp)}
             disabled={loading}
-            className={`text-xs font-medium px-3.5 py-2 bg-white dark:bg-slate-900 ${borderMode === 'destacada' ? 'border-2 border-rose-200 dark:border-rose-900/40 hover:border-rose-500' : 'border border-slate-200 dark:border-slate-800 hover:border-rose-500'} text-slate-700 dark:text-slate-300 rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer`}
+            className="text-xs font-medium px-3.5 py-2 bg-white dark:bg-[#111622] border border-slate-200 dark:border-slate-800 hover:border-slate-400 dark:hover:border-slate-600 text-slate-700 dark:text-slate-300 rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer"
           >
             <span>{qp}</span>
-            <ArrowRight className={`w-3.5 h-3.5 ${theme === 'bordo' ? 'text-rose-600' : 'text-blue-500'}`} />
+            <ArrowRight className="w-3.5 h-3.5 text-slate-400" />
           </button>
         ))}
       </div>
 
       {/* Chat Container */}
-      <div className={`bg-white dark:bg-slate-900 ${getContainerBorder()} rounded-2xl flex flex-col h-[550px]`}>
+      <div className={`bg-white dark:bg-[#111622] ${getContainerBorder()} rounded-2xl flex flex-col h-[540px]`}>
         
         {/* Messages List */}
         <div className="flex-1 p-6 overflow-y-auto space-y-4">

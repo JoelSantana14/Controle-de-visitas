@@ -23,9 +23,11 @@ import {
   Copy,
   Lock,
   Shield,
-  UserPlus
+  UserPlus,
+  Handshake,
+  UsersRound
 } from 'lucide-react';
-import { BrokerItem, DevelopmentItem, OriginItem, TeamItem, ThemeMode, BorderMode, AppUser, UserRole } from '../types';
+import { BrokerItem, DevelopmentItem, OriginItem, TeamItem, PartnerAgencyItem, ThemeMode, BorderMode, AppUser, UserRole } from '../types';
 import { useAuth, MASTER_ADMIN_EMAIL } from '../contexts/AuthContext';
 
 interface BrokersPropertiesViewProps {
@@ -37,6 +39,8 @@ interface BrokersPropertiesViewProps {
   setOrigins: React.Dispatch<React.SetStateAction<OriginItem[]>>;
   teams: TeamItem[];
   setTeams: React.Dispatch<React.SetStateAction<TeamItem[]>>;
+  partnerAgencies: PartnerAgencyItem[];
+  setPartnerAgencies: React.Dispatch<React.SetStateAction<PartnerAgencyItem[]>>;
   theme: ThemeMode;
   borderMode: BorderMode;
 }
@@ -50,11 +54,13 @@ export const BrokersPropertiesView: React.FC<BrokersPropertiesViewProps> = ({
   setOrigins,
   teams,
   setTeams,
+  partnerAgencies,
+  setPartnerAgencies,
   theme,
   borderMode
 }) => {
   const { usersList, adminCreateUser, adminToggleUserStatus, adminDeleteUser } = useAuth();
-  const [subTab, setSubTab] = useState<'brokers' | 'developments' | 'origins' | 'teams' | 'users'>('brokers');
+  const [subTab, setSubTab] = useState<'users' | 'brokers' | 'teams' | 'partners' | 'developments' | 'origins'>('brokers');
 
   // Modal states
   const [isBrokerModalOpen, setIsBrokerModalOpen] = useState(false);
@@ -122,10 +128,35 @@ export const BrokersPropertiesView: React.FC<BrokersPropertiesViewProps> = ({
     active: true,
   });
 
+  // House Teams modal state
+  const [isTeamModalOpen, setIsTeamModalOpen] = useState(false);
+  const [editingTeam, setEditingTeam] = useState<TeamItem | null>(null);
+  const [teamForm, setTeamForm] = useState<Partial<TeamItem>>({
+    name: '',
+    leader: '',
+    description: '',
+  });
+
+  // Partner Agencies modal state
+  const [isPartnerModalOpen, setIsPartnerModalOpen] = useState(false);
+  const [editingPartner, setEditingPartner] = useState<PartnerAgencyItem | null>(null);
+  const [partnerForm, setPartnerForm] = useState<Partial<PartnerAgencyItem>>({
+    name: '',
+    creci: '',
+    cnpj: '',
+    responsibleName: '',
+    phone: '',
+    email: '',
+    city: '',
+    commissionRate: 50,
+    notes: '',
+    active: true,
+  });
+
   // Delete confirmation modal
   const [deleteConfirm, setDeleteConfirm] = useState<{
     isOpen: boolean;
-    type: 'broker' | 'dev' | 'origin' | 'user';
+    type: 'broker' | 'dev' | 'origin' | 'user' | 'team' | 'partner';
     id: string;
     name: string;
   }>({ isOpen: false, type: 'broker', id: '', name: '' });
@@ -299,6 +330,105 @@ export const BrokersPropertiesView: React.FC<BrokersPropertiesViewProps> = ({
     }
   };
 
+  // House Team Handlers
+  const openNewTeam = () => {
+    setEditingTeam(null);
+    setTeamForm({
+      name: '',
+      leader: brokers[0]?.name || '',
+      description: '',
+    });
+    setIsTeamModalOpen(true);
+  };
+
+  const openEditTeam = (team: TeamItem) => {
+    setEditingTeam(team);
+    setTeamForm(team);
+    setIsTeamModalOpen(true);
+  };
+
+  const handleSaveTeam = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!teamForm.name?.trim()) return;
+
+    if (editingTeam) {
+      setTeams((prev) =>
+        prev.map((t) =>
+          t.id === editingTeam.id
+            ? {
+                ...t,
+                name: teamForm.name!.trim(),
+                leader: (teamForm.leader || '').trim(),
+                description: (teamForm.description || '').trim(),
+              }
+            : t
+        )
+      );
+    } else {
+      const newTeam: TeamItem = {
+        id: `t-${Date.now()}`,
+        name: teamForm.name.trim(),
+        leader: (teamForm.leader || '').trim() || 'Gestor da House',
+        description: (teamForm.description || '').trim(),
+      };
+      setTeams((prev) => [newTeam, ...prev]);
+    }
+    setIsTeamModalOpen(false);
+  };
+
+  // Partner Agency Handlers
+  const openNewPartner = () => {
+    setEditingPartner(null);
+    setPartnerForm({
+      name: '',
+      creci: '',
+      cnpj: '',
+      responsibleName: '',
+      phone: '',
+      email: '',
+      city: '',
+      commissionRate: 50,
+      notes: '',
+      active: true,
+    });
+    setIsPartnerModalOpen(true);
+  };
+
+  const openEditPartner = (agency: PartnerAgencyItem) => {
+    setEditingPartner(agency);
+    setPartnerForm(agency);
+    setIsPartnerModalOpen(true);
+  };
+
+  const handleSavePartner = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!partnerForm.name?.trim()) return;
+
+    const cleanAgency: PartnerAgencyItem = {
+      id: editingPartner ? editingPartner.id : `pa-${Date.now()}`,
+      name: partnerForm.name.trim(),
+      creci: (partnerForm.creci || '').trim(),
+      cnpj: (partnerForm.cnpj || '').trim(),
+      responsibleName: (partnerForm.responsibleName || '').trim(),
+      phone: (partnerForm.phone || '').trim(),
+      email: (partnerForm.email || '').trim(),
+      city: (partnerForm.city || '').trim(),
+      commissionRate:
+        partnerForm.commissionRate !== undefined && !Number.isNaN(Number(partnerForm.commissionRate))
+          ? Math.max(0, Math.min(100, Number(partnerForm.commissionRate)))
+          : 50,
+      notes: (partnerForm.notes || '').trim(),
+      active: partnerForm.active ?? true,
+    };
+
+    if (editingPartner) {
+      setPartnerAgencies((prev) => prev.map((pa) => (pa.id === editingPartner.id ? cleanAgency : pa)));
+    } else {
+      setPartnerAgencies((prev) => [cleanAgency, ...prev]);
+    }
+    setIsPartnerModalOpen(false);
+  };
+
   // Confirm delete
   const executeDelete = () => {
     if (deleteConfirm.type === 'broker') {
@@ -309,6 +439,10 @@ export const BrokersPropertiesView: React.FC<BrokersPropertiesViewProps> = ({
       setOrigins(prev => prev.filter(o => o.id !== deleteConfirm.id));
     } else if (deleteConfirm.type === 'user') {
       adminDeleteUser(deleteConfirm.id);
+    } else if (deleteConfirm.type === 'team') {
+      setTeams(prev => prev.filter(t => t.id !== deleteConfirm.id));
+    } else if (deleteConfirm.type === 'partner') {
+      setPartnerAgencies(prev => prev.filter(pa => pa.id !== deleteConfirm.id));
     }
     setDeleteConfirm({ isOpen: false, type: 'broker', id: '', name: '' });
   };
@@ -335,10 +469,10 @@ export const BrokersPropertiesView: React.FC<BrokersPropertiesViewProps> = ({
               <span>Gestão Central de Cadastros</span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-              Corretores, Empreendimentos & Origens
+              Corretores, Equipes, Parceiras & Imóveis
             </h1>
             <p className="text-xs sm:text-sm text-white/80 mt-1 max-w-xl">
-              Cadastre novos corretores, equipes de vendas, imóveis e canais de captação. Todas as informações sincronizam imediatamente com o funil, relatórios e formulário de leads.
+              Cadastre corretores, equipes da house, imobiliárias parceiras, empreendimentos e canais de captação com sincronização imediata no funil e relatórios.
             </p>
           </div>
 
@@ -349,6 +483,20 @@ export const BrokersPropertiesView: React.FC<BrokersPropertiesViewProps> = ({
             >
               <KeyRound className="w-4 h-4 text-amber-300" />
               <span>Novo Usuário / Login</span>
+            </button>
+            <button
+              onClick={() => { setSubTab('teams'); openNewTeam(); }}
+              className="px-4 py-2 bg-white/20 hover:bg-white/30 text-white rounded-xl text-xs font-bold backdrop-blur-md transition-all flex items-center gap-2 cursor-pointer border border-white/30"
+            >
+              <UsersRound className="w-4 h-4" />
+              <span>Nova Equipe House</span>
+            </button>
+            <button
+              onClick={() => { setSubTab('partners'); openNewPartner(); }}
+              className="px-4 py-2 bg-white/20 hover:bg-white/30 text-white rounded-xl text-xs font-bold backdrop-blur-md transition-all flex items-center gap-2 cursor-pointer border border-white/30"
+            >
+              <Handshake className="w-4 h-4" />
+              <span>Nova Parceira</span>
             </button>
             <button
               onClick={openNewBroker}
@@ -391,7 +539,31 @@ export const BrokersPropertiesView: React.FC<BrokersPropertiesViewProps> = ({
           }`}
         >
           <Users className="w-4 h-4" />
-          <span>Corretores & Equipes ({brokers.length})</span>
+          <span>Corretores ({brokers.length})</span>
+        </button>
+
+        <button
+          onClick={() => setSubTab('teams')}
+          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all flex-shrink-0 cursor-pointer ${
+            subTab === 'teams'
+              ? theme === 'bordo' ? 'bg-rose-900 text-white shadow-sm' : 'bg-blue-600 text-white shadow-sm'
+              : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+          }`}
+        >
+          <UsersRound className="w-4 h-4" />
+          <span>Equipes da House ({teams.length})</span>
+        </button>
+
+        <button
+          onClick={() => setSubTab('partners')}
+          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all flex-shrink-0 cursor-pointer ${
+            subTab === 'partners'
+              ? theme === 'bordo' ? 'bg-rose-900 text-white shadow-sm' : 'bg-blue-600 text-white shadow-sm'
+              : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+          }`}
+        >
+          <Handshake className="w-4 h-4" />
+          <span>Imobiliárias Parceiras ({partnerAgencies.length})</span>
         </button>
 
         <button
@@ -665,6 +837,268 @@ export const BrokersPropertiesView: React.FC<BrokersPropertiesViewProps> = ({
         </div>
       )}
 
+      {/* SUBTAB 1.5: HOUSE TEAMS */}
+      {subTab === 'teams' && (
+        <div className="space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                Equipes da House (Estrutura Interna de Vendas)
+              </h2>
+              <p className="text-xs text-slate-500">
+                Gerencie as equipes internas da imobiliária, seus líderes e os corretores vinculados a cada plantão.
+              </p>
+            </div>
+            <button
+              onClick={openNewTeam}
+              className={`flex items-center gap-1.5 px-3.5 py-2 text-white rounded-lg text-xs font-semibold shadow-xs cursor-pointer flex-shrink-0 ${
+                theme === 'bordo' ? 'bg-rose-900 hover:bg-rose-800' : 'bg-blue-600 hover:bg-blue-700'
+              }`}
+            >
+              <Plus className="w-4 h-4" />
+              <span>Cadastrar Equipe da House</span>
+            </button>
+          </div>
+
+          {teams.length === 0 ? (
+            <div className={`bg-white dark:bg-slate-900 rounded-2xl p-10 text-center ${borderClass} space-y-2`}>
+              <UsersRound className="w-8 h-8 text-slate-400 mx-auto" />
+              <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+                Nenhuma equipe da house cadastrada
+              </p>
+              <p className="text-xs text-slate-500">
+                Clique em &quot;Cadastrar Equipe da House&quot; para organizar seus plantões e times internos.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {teams.map((team) => {
+                const members = brokers.filter((b) => b.team === team.name);
+                return (
+                  <div
+                    key={team.id}
+                    className={`bg-white dark:bg-slate-900 rounded-2xl p-5 ${borderClass} space-y-4 hover:shadow-md transition-all flex flex-col justify-between`}
+                  >
+                    <div className="space-y-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-3">
+                          <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${
+                            theme === 'bordo'
+                              ? 'bg-rose-100 text-rose-900 dark:bg-rose-950/80 dark:text-rose-300'
+                              : 'bg-blue-100 text-blue-900 dark:bg-blue-950 dark:text-blue-300'
+                          }`}>
+                            <UsersRound className="w-5 h-5" />
+                          </div>
+                          <div>
+                            <h3 className="font-bold text-sm text-slate-900 dark:text-white">{team.name}</h3>
+                            <p className="text-xs text-slate-500">
+                              Líder: <strong className="text-slate-700 dark:text-slate-300">{team.leader || 'Não definido'}</strong>
+                            </p>
+                          </div>
+                        </div>
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                          Equipe House
+                        </span>
+                      </div>
+
+                      {team.description && (
+                        <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                          {team.description}
+                        </p>
+                      )}
+
+                      <div className="bg-slate-50 dark:bg-slate-800/40 p-3 rounded-xl space-y-1.5 text-xs">
+                        <div className="flex items-center justify-between">
+                          <span className="text-slate-500">Corretores Vinculados:</span>
+                          <strong className="text-slate-900 dark:text-white">{members.length}</strong>
+                        </div>
+                        {members.length > 0 && (
+                          <div className="flex flex-wrap gap-1 pt-1">
+                            {members.slice(0, 5).map((m) => (
+                              <span
+                                key={m.id}
+                                className="px-2 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[10px] font-medium text-slate-700 dark:text-slate-300"
+                              >
+                                {m.name}
+                              </span>
+                            ))}
+                            {members.length > 5 && (
+                              <span className="text-[10px] text-slate-500 px-1">+{members.length - 5}</span>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                      <button
+                        onClick={() => openEditTeam(team)}
+                        className="p-1.5 text-slate-500 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors flex items-center gap-1 text-xs cursor-pointer"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                        <span>Editar</span>
+                      </button>
+                      <button
+                        onClick={() => setDeleteConfirm({ isOpen: true, type: 'team', id: team.id, name: team.name })}
+                        className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors flex items-center gap-1 text-xs cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Excluir</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* SUBTAB 1.6: PARTNER AGENCIES */}
+      {subTab === 'partners' && (
+        <div className="space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                Imobiliárias Parceiras & Co-Corretagem
+              </h2>
+              <p className="text-xs text-slate-500">
+                Cadastre imobiliárias parceiras externas, CRECI jurídico, responsável comercial e regras de comissão.
+              </p>
+            </div>
+            <button
+              onClick={openNewPartner}
+              className={`flex items-center gap-1.5 px-3.5 py-2 text-white rounded-lg text-xs font-semibold shadow-xs cursor-pointer flex-shrink-0 ${
+                theme === 'bordo' ? 'bg-rose-900 hover:bg-rose-800' : 'bg-blue-600 hover:bg-blue-700'
+              }`}
+            >
+              <Plus className="w-4 h-4" />
+              <span>Cadastrar Imobiliária Parceira</span>
+            </button>
+          </div>
+
+          {partnerAgencies.length === 0 ? (
+            <div className={`bg-white dark:bg-slate-900 rounded-2xl p-10 text-center ${borderClass} space-y-2`}>
+              <Handshake className="w-8 h-8 text-slate-400 mx-auto" />
+              <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+                Nenhuma imobiliária parceira cadastrada
+              </p>
+              <p className="text-xs text-slate-500">
+                Adicione imobiliárias parceiras para gerenciar co-corretagem, contatos e repasses de comissão.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {partnerAgencies.map((agency) => {
+                const linkedBrokers = brokers.filter((b) => b.team === agency.name);
+                return (
+                  <div
+                    key={agency.id}
+                    className={`bg-white dark:bg-slate-900 rounded-2xl p-5 ${borderClass} space-y-4 hover:shadow-md transition-all flex flex-col justify-between`}
+                  >
+                    <div className="space-y-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-3">
+                          <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${
+                            theme === 'bordo'
+                              ? 'bg-amber-100 text-amber-900 dark:bg-amber-950/70 dark:text-amber-300'
+                              : 'bg-indigo-100 text-indigo-900 dark:bg-indigo-950 dark:text-indigo-300'
+                          }`}>
+                            <Handshake className="w-5 h-5" />
+                          </div>
+                          <div>
+                            <h3 className="font-bold text-sm text-slate-900 dark:text-white">{agency.name}</h3>
+                            <p className="text-xs text-slate-500 font-medium">
+                              {agency.creci ? `CRECI: ${agency.creci}` : agency.city || 'Imobiliária Parceira'}
+                            </p>
+                          </div>
+                        </div>
+
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          agency.active
+                            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                            : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+                        }`}>
+                          {agency.active ? 'Parceria Ativa' : 'Inativa'}
+                        </span>
+                      </div>
+
+                      <div className="space-y-1.5 text-xs text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/40 p-3 rounded-xl">
+                        {agency.responsibleName && (
+                          <div className="flex items-center justify-between">
+                            <span className="text-slate-500">Responsável:</span>
+                            <strong className="text-slate-800 dark:text-slate-200">{agency.responsibleName}</strong>
+                          </div>
+                        )}
+                        {agency.cnpj && (
+                          <div className="flex items-center justify-between">
+                            <span className="text-slate-500">CNPJ:</span>
+                            <span className="font-mono text-[11px]">{agency.cnpj}</span>
+                          </div>
+                        )}
+                        {agency.phone && (
+                          <div className="flex items-center gap-2">
+                            <Phone className="w-3.5 h-3.5 text-slate-400" />
+                            <span>{agency.phone}</span>
+                          </div>
+                        )}
+                        {agency.email && (
+                          <div className="flex items-center gap-2">
+                            <Mail className="w-3.5 h-3.5 text-slate-400" />
+                            <span className="truncate">{agency.email}</span>
+                          </div>
+                        )}
+                        {agency.city && (
+                          <div className="flex items-center gap-2">
+                            <MapPin className="w-3.5 h-3.5 text-slate-400" />
+                            <span className="truncate">{agency.city}</span>
+                          </div>
+                        )}
+                        <div className="flex items-center justify-between pt-1 border-t border-slate-200 dark:border-slate-700">
+                          <span className="text-slate-500">Repasse Parceria:</span>
+                          <strong className="text-emerald-700 dark:text-emerald-400">
+                            {agency.commissionRate ?? 50}% da comissão
+                          </strong>
+                        </div>
+                        {linkedBrokers.length > 0 && (
+                          <div className="flex items-center justify-between">
+                            <span className="text-slate-500">Corretores Vinculados:</span>
+                            <strong className="text-slate-800 dark:text-slate-200">{linkedBrokers.length}</strong>
+                          </div>
+                        )}
+                      </div>
+
+                      {agency.notes && (
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 italic line-clamp-2">
+                          {agency.notes}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                      <button
+                        onClick={() => openEditPartner(agency)}
+                        className="p-1.5 text-slate-500 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors flex items-center gap-1 text-xs cursor-pointer"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                        <span>Editar</span>
+                      </button>
+                      <button
+                        onClick={() => setDeleteConfirm({ isOpen: true, type: 'partner', id: agency.id, name: agency.name })}
+                        className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors flex items-center gap-1 text-xs cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Excluir</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* SUBTAB 2: DEVELOPMENTS & PROPERTIES */}
       {subTab === 'developments' && (
         <div className="space-y-6">
@@ -838,14 +1272,35 @@ export const BrokersPropertiesView: React.FC<BrokersPropertiesViewProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Equipe / Squad</label>
-                  <input
-                    type="text"
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Equipe da House / Imobiliária Parceira
+                  </label>
+                  <select
                     value={brokerForm.team || ''}
                     onChange={(e) => setBrokerForm({ ...brokerForm, team: e.target.value })}
-                    placeholder="Ex: Equipe Plantão Alpha"
                     className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
-                  />
+                  >
+                    <option value="">Selecione uma equipe ou parceira</option>
+                    {teams.length > 0 && (
+                      <optgroup label="Equipes da House">
+                        {teams.map((t) => (
+                          <option key={t.id} value={t.name}>{t.name}</option>
+                        ))}
+                      </optgroup>
+                    )}
+                    {partnerAgencies.length > 0 && (
+                      <optgroup label="Imobiliárias Parceiras">
+                        {partnerAgencies.map((pa) => (
+                          <option key={pa.id} value={pa.name}>{pa.name}</option>
+                        ))}
+                      </optgroup>
+                    )}
+                    {brokerForm.team &&
+                      !teams.some((t) => t.name === brokerForm.team) &&
+                      !partnerAgencies.some((pa) => pa.name === brokerForm.team) && (
+                        <option value={brokerForm.team}>{brokerForm.team}</option>
+                      )}
+                  </select>
                 </div>
               </div>
 
@@ -1294,6 +1749,255 @@ export const BrokersPropertiesView: React.FC<BrokersPropertiesViewProps> = ({
                 Concluir
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: HOUSE TEAM FORM */}
+      {isTeamModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
+          <div className={`bg-white dark:bg-slate-900 rounded-2xl ${borderClass} shadow-2xl max-w-md w-full p-6 animate-in fade-in zoom-in-95`}>
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3 mb-4">
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                {editingTeam ? 'Editar Equipe da House' : 'Nova Equipe da House'}
+              </h3>
+              <button onClick={() => setIsTeamModalOpen(false)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveTeam} className="space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Nome da Equipe *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={teamForm.name || ''}
+                  onChange={(e) => setTeamForm({ ...teamForm, name: e.target.value })}
+                  placeholder="Ex: Equipe House Lançamentos"
+                  className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Gestor / Líder da Equipe
+                </label>
+                <input
+                  type="text"
+                  value={teamForm.leader || ''}
+                  onChange={(e) => setTeamForm({ ...teamForm, leader: e.target.value })}
+                  placeholder="Ex: Joel Santana"
+                  className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Descrição / Foco de Atuação
+                </label>
+                <textarea
+                  rows={3}
+                  value={teamForm.description || ''}
+                  onChange={(e) => setTeamForm({ ...teamForm, description: e.target.value })}
+                  placeholder="Ex: Equipe interna dedicada ao plantão de vendas e lançamentos..."
+                  className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setIsTeamModalOpen(false)}
+                  className="px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className={`px-4 py-2 text-xs font-bold text-white rounded-lg shadow-sm cursor-pointer ${
+                    theme === 'bordo' ? 'bg-rose-900 hover:bg-rose-800' : 'bg-blue-600 hover:bg-blue-700'
+                  }`}
+                >
+                  {editingTeam ? 'Atualizar Equipe' : 'Salvar Equipe'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: PARTNER AGENCY FORM */}
+      {isPartnerModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 overflow-y-auto">
+          <div className={`bg-white dark:bg-slate-900 rounded-2xl ${borderClass} shadow-2xl max-w-lg w-full p-6 my-8 animate-in fade-in zoom-in-95`}>
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3 mb-4">
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                {editingPartner ? 'Editar Imobiliária Parceira' : 'Nova Imobiliária Parceira'}
+              </h3>
+              <button onClick={() => setIsPartnerModalOpen(false)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSavePartner} className="space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Nome da Imobiliária Parceira *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={partnerForm.name || ''}
+                  onChange={(e) => setPartnerForm({ ...partnerForm, name: e.target.value })}
+                  placeholder="Ex: Prime Imóveis Ltda"
+                  className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    CRECI Jurídico
+                  </label>
+                  <input
+                    type="text"
+                    value={partnerForm.creci || ''}
+                    onChange={(e) => setPartnerForm({ ...partnerForm, creci: e.target.value })}
+                    placeholder="Ex: 041290-J"
+                    className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    CNPJ
+                  </label>
+                  <input
+                    type="text"
+                    value={partnerForm.cnpj || ''}
+                    onChange={(e) => setPartnerForm({ ...partnerForm, cnpj: e.target.value })}
+                    placeholder="00.000.000/0001-00"
+                    className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Responsável Comercial
+                  </label>
+                  <input
+                    type="text"
+                    value={partnerForm.responsibleName || ''}
+                    onChange={(e) => setPartnerForm({ ...partnerForm, responsibleName: e.target.value })}
+                    placeholder="Nome do diretor/gerente"
+                    className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    WhatsApp / Telefone
+                  </label>
+                  <input
+                    type="text"
+                    value={partnerForm.phone || ''}
+                    onChange={(e) => setPartnerForm({ ...partnerForm, phone: e.target.value })}
+                    placeholder="(11) 99999-9999"
+                    className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    E-mail Comercial
+                  </label>
+                  <input
+                    type="email"
+                    value={partnerForm.email || ''}
+                    onChange={(e) => setPartnerForm({ ...partnerForm, email: e.target.value })}
+                    placeholder="parcerias@imobiliaria.com.br"
+                    className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Repasse de Comissão (%)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={partnerForm.commissionRate ?? 50}
+                    onChange={(e) => setPartnerForm({ ...partnerForm, commissionRate: Number(e.target.value) })}
+                    className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 items-end">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Cidade / Região
+                  </label>
+                  <input
+                    type="text"
+                    value={partnerForm.city || ''}
+                    onChange={(e) => setPartnerForm({ ...partnerForm, city: e.target.value })}
+                    placeholder="Ex: São Paulo - Zona Sul"
+                    className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Status da Parceria
+                  </label>
+                  <select
+                    value={partnerForm.active !== false ? 'true' : 'false'}
+                    onChange={(e) => setPartnerForm({ ...partnerForm, active: e.target.value === 'true' })}
+                    className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
+                  >
+                    <option value="true">Parceria Ativa</option>
+                    <option value="false">Inativa</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Observações / Condições Comerciais
+                </label>
+                <textarea
+                  rows={2}
+                  value={partnerForm.notes || ''}
+                  onChange={(e) => setPartnerForm({ ...partnerForm, notes: e.target.value })}
+                  placeholder="Regras de co-corretagem, empreendimentos liberados, prazos..."
+                  className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setIsPartnerModalOpen(false)}
+                  className="px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className={`px-4 py-2 text-xs font-bold text-white rounded-lg shadow-sm cursor-pointer ${
+                    theme === 'bordo' ? 'bg-rose-900 hover:bg-rose-800' : 'bg-blue-600 hover:bg-blue-700'
+                  }`}
+                >
+                  {editingPartner ? 'Atualizar Parceira' : 'Salvar Parceira'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

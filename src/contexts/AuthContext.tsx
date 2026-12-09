@@ -9,6 +9,9 @@ import {
   signInWithPopup,
   sendPasswordResetEmail,
   sendEmailVerification,
+  verifyPasswordResetCode,
+  EmailAuthProvider,
+  linkWithCredential,
 } from 'firebase/auth';
 import { doc, getDoc, onSnapshot, setDoc } from 'firebase/firestore';
 import { auth, googleProvider, db, getSecondaryAuth } from '../firebase';
@@ -82,15 +85,17 @@ function buildVerifiedProfile(user: User, existing?: Partial<AppUser>): AppUser 
 
 function mapAuthError(err: any): string {
   const code = err?.code || '';
+  const message = String(err?.message || '');
+  if (code === 'auth/operation-not-allowed' || message.includes('PASSWORD_LOGIN_DISABLED')) {
+    return 'O provedor E-mail/Senha não está ativado no Firebase Console (projeto immoflow-crm). Ative-o em Authentication > Sign-in method no Firebase Console ou utilize "Entrar com Conta Google".';
+  }
   switch (code) {
     case 'auth/wrong-password':
     case 'auth/invalid-credential':
     case 'auth/user-not-found':
       return 'E-mail ou senha inválidos.';
     case 'auth/too-many-requests':
-      return 'Muitas tentativas em sequência. Aguarde alguns minutos ou utilize "Esqueci minha senha".';
-    case 'auth/operation-not-allowed':
-      return 'Login por E-mail/Senha não está ativado no Firebase Console. Utilize "Entrar com Google" ou ative o provedor E-mail/Senha.';
+      return 'Muitas tentativas em sequência. Aguarde alguns minutos antes de tentar novamente.';
     case 'auth/email-already-in-use':
       return 'Este e-mail já possui uma conta cadastrada no sistema.';
     case 'auth/weak-password':
@@ -99,6 +104,13 @@ function mapAuthError(err: any): string {
       return 'Por segurança, faça login novamente antes de alterar sua senha.';
     case 'auth/popup-closed-by-user':
       return 'A janela de login com Google foi fechada antes da conclusão.';
+    case 'auth/popup-blocked':
+      return 'O navegador bloqueou a janela do Google. Permita pop-ups para este site e tente novamente.';
+    case 'auth/unauthorized-domain':
+      return 'Este domínio precisa ser autorizado no Firebase Console em Authentication > Settings > Authorized domains.';
+    case 'auth/expired-action-code':
+    case 'auth/invalid-action-code':
+      return 'Este link de redefinição expirou ou já foi utilizado. Solicite um novo link.';
     default:
       return 'Não foi possível concluir a autenticação. Verifique suas credenciais e tente novamente.';
   }
@@ -321,19 +333,46 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!cleanEmail) {
       return { success: false, error: 'Por favor, informe seu e-mail cadastrado.' };
     }
+
+    // Verify if Email/Password provider is enabled before dispatching an email whose link would fail with PASSWORD_LOGIN_DISABLED
+    try {
+      await verifyPasswordResetCode(auth, '__provider_probe__');
+    } catch (probeErr: any) {
+      const probeMsg = String(probeErr?.message || '');
+      if (
+        probeErr?.code === 'auth/operation-not-allowed' ||
+        probeMsg.includes('PASSWORD_LOGIN_DISABLED')
+      ) {
+        return {
+          success: false,
+          error:
+            'A redefinição e o login por E-mail/Senha estão desativados no Firebase Console (projeto immoflow-crm). Por isso os links chegam inválidos. Ative o provedor "E-mail/senha" em Authentication > Sign-in method no Firebase Console ou entre diretamente pelo botão "Entrar com Conta Google".',
+        };
+      }
+    }
+
     try {
       await sendPasswordResetEmail(auth, cleanEmail);
       return {
         success: true,
-        message: `Se o e-mail ${cleanEmail} estiver cadastrado, enviaremos um link oficial de redefinição. Verifique também a caixa de Spam.`,
+        message: `Link de redefinição enviado para ${cleanEmail}. Abra sempre o e-mail mais recente (solicitar um novo link invalida o anterior) e verifique também a caixa de Spam.`,
       };
     } catch (err: any) {
+      const errMsg = String(err?.message || '');
       if (err?.code === 'auth/invalid-email') {
         return { success: false, error: 'Formato de e-mail inválido.' };
       }
+      if (
+        err?.code === 'auth/operation-not-allowed' ||
+        errMsg.includes('PASSWORD_LOGIN_DISABLED') ||
+        err?.code === 'auth/too-many-requests' ||
+        err?.code === 'auth/network-request-failed'
+      ) {
+        return { success: false, error: mapAuthError(err) };
+      }
       return {
         success: true,
-        message: `Se o e-mail ${cleanEmail} estiver cadastrado, enviaremos um link oficial de redefinição. Caso utilize Gmail, você também pode entrar diretamente pelo botão Google.`,
+        message: `Se o e-mail ${cleanEmail} estiver cadastrado, enviaremos um link oficial de redefinição. Abra sempre o e-mail mais recente e verifique a caixa de Spam.`,
       };
     }
   };
@@ -420,7 +459,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     try {
-      await updatePassword(auth.currentUser, newPassword);
+      const hasPasswordProvider = auth.currentUser.providerData.some(
+        (p) => p.providerId === 'password'
+      );
+      if (!hasPasswordProvider && auth.currentUser.email) {
+        try {
+          const cred = EmailAuthProvider.credential(auth.currentUser.email, newPassword);
+          await linkWithCredential(auth.currentUser, cred);
+        } catch (linkErr: any) {
+          if (linkErr?.code === 'auth/provider-already-linked') {
+            await updatePassword(auth.currentUser, newPassword);
+          } else {
+            throw linkErr;
+          }
+        }
+      } else {
+        await updatePassword(auth.currentUser, newPassword);
+      }
       const nowIso = new Date().toISOString();
       await setDoc(
         doc(db, 'users', currentUser.uid),

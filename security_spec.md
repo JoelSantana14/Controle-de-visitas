@@ -6,7 +6,7 @@
 3. **No Plaintext Credentials**: User documents in `/users/{userId}` must never contain password fields (`customPassword` is forbidden by strict `hasOnly()`).
 4. **Role & Privilege Integrity**: Users cannot self-assign `role: "admin"`, modify `role`, `active`, `uid`, `email`, or `createdAt` on `/users/{userId}`, or read/list other users' PII.
 5. **Broker Data Isolation**: Verified active brokers may only read, list, create, or update `/leads/{leadId}` and `/tasks/{taskId}` where `brokerName` / `assignedTo` matches their own `brokerName`, and may never reassign leads to another broker, overwrite distribution metadata, or alter a lead after `status == "venda_realizada"`.
-6. **Admin-Only Catalog & Distribution**: Writes to `/brokers`, `/developments`, `/origins`, `/teams`, and all reads/writes to `/distribution_rules`, `/distribution_settings`, and `/distribution_logs` are strictly restricted to verified active administrators.
+6. **Admin-Only Catalog & Distribution**: Writes to `/brokers`, `/developments`, `/origins`, `/teams`, all reads/writes to `/partner_agencies` (to isolate partner contact PII), and all reads/writes to `/distribution_rules`, `/distribution_settings`, and `/distribution_logs` are strictly restricted to verified active administrators.
 7. **Schema & Resource Bounds**: Every document path variable validates against `isValidId()`, every write validates required + allowed keys (`hasAll` + `hasOnly`), every string enforces `.size()` limits, and every array enforces `.size() <= MAX`.
 
 ## 2. The "Dirty Dozen" Adversarial Payloads

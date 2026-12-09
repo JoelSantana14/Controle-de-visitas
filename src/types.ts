@@ -9,6 +9,7 @@ export type PipelineStage =
 
 export type ThemeMode = 'bordo' | 'azul' | 'esmeralda' | 'dourado';
 export type BorderMode = 'destacada' | 'suave';
+export type ColorMode = 'light' | 'dark';
 
 export type UserRole = 'admin' | 'broker';
 
@@ -113,6 +114,20 @@ export interface TeamItem {
   name: string;
   leader: string;
   description: string;
+}
+
+export interface PartnerAgencyItem {
+  id: string;
+  name: string;
+  cnpj?: string;
+  creci?: string;
+  responsibleName?: string;
+  phone?: string;
+  email?: string;
+  city?: string;
+  commissionRate?: number;
+  notes?: string;
+  active: boolean;
 }
 
 export type ContactType = 'ligacao' | 'whatsapp' | 'email' | 'presencial';
@@ -363,6 +378,35 @@ export const INITIAL_TEAM_ITEMS: TeamItem[] = [
   { id: 't-2', name: 'Equipe Lançamentos', leader: 'Ana Souza', description: 'Especialistas em vendas na planta e tabelas de investidores' },
   { id: 't-3', name: 'Equipe Alto Padrão', leader: 'Roberto Mendes', description: 'Atendimento exclusivo de coberturas e imóveis de luxo' },
   { id: 't-4', name: 'Equipe Hunter Digital', leader: 'Fernanda Lima', description: 'Qualificação ultrarrápida de leads vindos de tráfego pago' },
+];
+
+export const INITIAL_PARTNER_AGENCIES: PartnerAgencyItem[] = [
+  {
+    id: 'pa-1',
+    name: 'Prime Imóveis Parceira',
+    creci: '041290-J',
+    cnpj: '12.345.678/0001-90',
+    responsibleName: 'Ricardo Almeida',
+    phone: '(11) 98888-1122',
+    email: 'parcerias@primeimoveis.com.br',
+    city: 'São Paulo - Zona Sul',
+    commissionRate: 50,
+    notes: 'Co-corretagem 50/50 em empreendimentos de médio e alto padrão',
+    active: true,
+  },
+  {
+    id: 'pa-2',
+    name: 'Conecta Brokers Imobiliária',
+    creci: '052814-J',
+    cnpj: '23.456.789/0001-01',
+    responsibleName: 'Patrícia Nogueira',
+    phone: '(11) 97777-3344',
+    email: 'comercial@conectabrokers.com.br',
+    city: 'Região Metropolitana',
+    commissionRate: 40,
+    notes: 'Parceria para atendimento de lançamentos e carteira digital',
+    active: true,
+  },
 ];
 
 // String arrays for backwards compatibility

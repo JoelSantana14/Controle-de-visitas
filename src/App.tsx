@@ -19,9 +19,11 @@ import {
   DevelopmentItem,
   OriginItem,
   TeamItem,
+  PartnerAgencyItem,
   TaskItem,
   ThemeMode,
   BorderMode,
+  ColorMode,
   DistributionRule,
   DistributionSettings,
   DistributionLog,
@@ -43,6 +45,7 @@ export default function App() {
   const [developments, setDevelopments] = useState<DevelopmentItem[]>([]);
   const [origins, setOrigins] = useState<OriginItem[]>([]);
   const [teams, setTeams] = useState<TeamItem[]>([]);
+  const [partnerAgencies, setPartnerAgencies] = useState<PartnerAgencyItem[]>([]);
   const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [distributionRules, setDistributionRules] = useState<DistributionRule[]>([]);
   const [distributionSettings, setDistributionSettings] = useState<DistributionSettings>(INITIAL_DISTRIBUTION_SETTINGS);
@@ -51,8 +54,14 @@ export default function App() {
   // Non-sensitive UI theme preferences
   const [theme, setTheme] = useState<ThemeMode>(() => storageService.getTheme());
   const [borderMode, setBorderMode] = useState<BorderMode>(() => storageService.getBorderMode());
+  const [colorMode, setColorMode] = useState<ColorMode>(() => storageService.getColorMode());
   useDebouncedLocalStorage('immoflow_theme', theme, 100);
   useDebouncedLocalStorage('immoflow_border_mode', borderMode, 100);
+  useDebouncedLocalStorage('immoflow_color_mode', colorMode, 100);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', colorMode === 'dark');
+  }, [colorMode]);
 
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const showToast = (msg: string) => {
@@ -78,6 +87,7 @@ export default function App() {
       setDevelopments([]);
       setOrigins([]);
       setTeams([]);
+      setPartnerAgencies([]);
       setTasks([]);
       setDistributionRules([]);
       setDistributionLogs([]);
@@ -122,6 +132,11 @@ export default function App() {
       );
 
       if (isAdmin) {
+        unsubs.push(
+          firestoreService.subscribePartnerAgencies((data) => {
+            setPartnerAgencies(data);
+          })
+        );
         unsubs.push(
           firestoreService.subscribeDistributionRules((data) => {
             setDistributionRules(data);
@@ -418,6 +433,7 @@ export default function App() {
       developments,
       origins,
       teams,
+      partnerAgencies,
       tasks: visibleTasks,
       exportedAt: new Date().toISOString(),
     };
@@ -464,6 +480,11 @@ export default function App() {
           if (t?.id) await firestoreService.saveTeam(t);
         }
       }
+      if (Array.isArray(data.partnerAgencies)) {
+        for (const pa of data.partnerAgencies) {
+          if (pa?.id) await firestoreService.savePartnerAgency(pa);
+        }
+      }
       if (Array.isArray(data.tasks)) {
         for (const task of data.tasks) {
           if (task?.id) await firestoreService.saveTask(task);
@@ -477,10 +498,10 @@ export default function App() {
 
   if (authLoading) {
     return (
-      <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center text-white p-4">
-        <div className="w-10 h-10 border-3 border-rose-600/30 border-t-rose-600 rounded-full animate-spin mb-4" />
-        <p className="text-sm text-slate-300 font-medium">Carregando ImmoFlow CRM...</p>
-        <p className="text-xs text-slate-500 mt-1">Verificando autenticação em nuvem</p>
+      <div className="min-h-screen bg-[#F6F7F9] dark:bg-[#0B0F17] flex flex-col items-center justify-center text-slate-900 dark:text-white p-4">
+        <div className="w-9 h-9 border-2 border-rose-900/25 border-t-rose-800 dark:border-rose-400/25 dark:border-t-rose-400 rounded-full animate-spin mb-4" />
+        <p className="font-display text-sm font-semibold">Carregando ImmoFlow</p>
+        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Verificando autenticação em nuvem</p>
       </div>
     );
   }
@@ -490,7 +511,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col font-sans transition-colors duration-200">
+    <>
       <Navbar
         activeTab={activeTab}
         setActiveTab={setActiveTab}
@@ -504,14 +525,15 @@ export default function App() {
         setTheme={setTheme}
         borderMode={borderMode}
         setBorderMode={setBorderMode}
+        colorMode={colorMode}
+        setColorMode={setColorMode}
         currentUser={currentUser}
         isAdmin={isAdmin}
         onOpenChangePasswordModal={() => setIsChangePasswordModalOpen(true)}
         onLogout={logout}
         pendingDistributionCount={pendingDistributionCount}
-      />
-
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+      >
+        <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8">
         {activeTab === 'dashboard' && (
           <Dashboard
             leads={visibleLeads}
@@ -608,7 +630,16 @@ export default function App() {
               const nextIds = new Set(next.map((t) => t.id));
               teams.filter((t) => !nextIds.has(t.id)).forEach((t) => firestoreService.deleteTeam(t.id));
               next.forEach((t) => firestoreService.saveTeam(t));
-              showToast('☁️ Equipes atualizadas em nuvem!');
+              showToast('☁️ Equipes da House atualizadas em nuvem!');
+            }}
+            partnerAgencies={partnerAgencies}
+            setPartnerAgencies={(action) => {
+              const next = typeof action === 'function' ? action(partnerAgencies) : action;
+              setPartnerAgencies(next);
+              const nextIds = new Set(next.map((pa) => pa.id));
+              partnerAgencies.filter((pa) => !nextIds.has(pa.id)).forEach((pa) => firestoreService.deletePartnerAgency(pa.id));
+              next.forEach((pa) => firestoreService.savePartnerAgency(pa));
+              showToast('☁️ Imobiliárias parceiras atualizadas em nuvem!');
             }}
             theme={theme}
             borderMode={borderMode}
@@ -686,7 +717,8 @@ export default function App() {
         {activeTab === 'ai' && (
           <AiAdvisor leads={visibleLeads} theme={theme} borderMode={borderMode} />
         )}
-      </main>
+        </main>
+      </Navbar>
 
       <ChangePasswordModal
         isOpen={isChangePasswordModalOpen}
@@ -783,14 +815,16 @@ export default function App() {
                     {selectedLeadDetails.development} ({selectedLeadDetails.propertyUnit || 'Unid. pendente'})
                   </div>
                   <div className="flex items-center gap-1.5">
-                    <DollarSign className="w-3.5 h-3.5 text-rose-700 dark:text-rose-400" /> R${' '}
-                    {selectedLeadDetails.propertyValue?.toLocaleString('pt-BR')}
+                    <DollarSign className="w-3.5 h-3.5 text-rose-700 dark:text-rose-400" />{' '}
+                    <span className="font-mono tabular-nums">
+                      R$ {selectedLeadDetails.propertyValue?.toLocaleString('pt-BR')}
+                    </span>
                   </div>
                 </div>
               </div>
 
               <div>
-                <h5 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
+                <h5 className="text-xs font-semibold tracking-wide text-slate-500 dark:text-slate-400 mb-2">
                   Checklist de Documentos (Pastas)
                 </h5>
                 <div className="space-y-2">
@@ -801,12 +835,12 @@ export default function App() {
                     >
                       <span className="font-medium text-slate-800 dark:text-slate-200">{doc.name}</span>
                       <span
-                        className={`px-2 py-0.5 rounded-full font-semibold ${
+                        className={`text-xs font-semibold ${
                           doc.status === 'aprovado'
-                            ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
+                            ? 'text-emerald-700 dark:text-emerald-400'
                             : doc.status === 'enviado'
-                              ? 'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300'
-                              : 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300'
+                              ? 'text-blue-700 dark:text-blue-400'
+                              : 'text-amber-700 dark:text-amber-400'
                         }`}
                       >
                         {doc.status}
@@ -817,7 +851,7 @@ export default function App() {
               </div>
 
               <div>
-                <h5 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
+                <h5 className="text-xs font-semibold tracking-wide text-slate-500 dark:text-slate-400 mb-2">
                   Histórico de Ações
                 </h5>
                 <div className="space-y-2">
@@ -827,7 +861,7 @@ export default function App() {
                       className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-800 text-xs space-y-1"
                     >
                       <div className="flex justify-between text-slate-500">
-                        <span>{h.date}</span>
+                        <span className="font-mono tabular-nums">{h.date}</span>
                         <span className="font-semibold text-slate-700 dark:text-slate-300">{h.user}</span>
                       </div>
                       <p className="text-slate-800 dark:text-slate-200 font-medium">{h.action}</p>
@@ -850,10 +884,10 @@ export default function App() {
       )}
 
       {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 bg-slate-900 text-white px-5 py-3 rounded-2xl shadow-2xl border border-slate-700 text-xs font-semibold animate-in fade-in slide-in-from-bottom-5 duration-300 flex items-center gap-2">
+        <div className="fixed bottom-6 right-6 z-50 bg-slate-900 dark:bg-slate-800 text-white px-5 py-3 rounded-xl shadow-xl border border-slate-700 text-xs font-medium animate-in fade-in slide-in-from-bottom-5 duration-200 flex items-center gap-2">
           <span>{toastMessage}</span>
         </div>
       )}
-    </div>
+    </>
   );
 }

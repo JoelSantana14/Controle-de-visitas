@@ -183,6 +183,25 @@ service cloud.firestore {
         (!('description' in data) || (data.description is string && data.description.size() <= 300));
     }
 
+    function isValidPartnerAgency(data) {
+      return data.keys().hasAll(['id', 'name', 'active']) &&
+        data.keys().hasOnly([
+          'id', 'name', 'cnpj', 'creci', 'responsibleName',
+          'phone', 'email', 'city', 'commissionRate', 'notes', 'active'
+        ]) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 128 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 150 &&
+        (!('cnpj' in data) || (data.cnpj is string && data.cnpj.size() <= 30)) &&
+        (!('creci' in data) || (data.creci is string && data.creci.size() <= 50)) &&
+        (!('responsibleName' in data) || (data.responsibleName is string && data.responsibleName.size() <= 150)) &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 50)) &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 150)) &&
+        (!('city' in data) || (data.city is string && data.city.size() <= 150)) &&
+        (!('commissionRate' in data) || (data.commissionRate is number && data.commissionRate >= 0 && data.commissionRate <= 100)) &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 500)) &&
+        data.active is bool;
+    }
+
     function isValidTask(data) {
       return data.keys().hasAll(['id', 'title', 'status', 'assignedTo', 'createdAt']) &&
         data.keys().hasOnly(['id', 'title', 'description', 'dueDate', 'priority', 'status', 'assignedTo', 'relatedClient', 'createdAt']) &&
@@ -351,7 +370,7 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(originId);
     }
 
-    // Teams (Active verified users read; admin writes)
+    // House Teams (Active verified users read; admin writes)
     match /teams/{teamId} {
       allow get: if isValidId(teamId) && isActiveUser();
       allow list: if isActiveUser();
@@ -360,6 +379,20 @@ service cloud.firestore {
         incoming().id == existing().id &&
         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'leader', 'description']);
       allow delete: if isAdmin() && isValidId(teamId);
+    }
+
+    // Partner Agencies (Strictly Admin-only read/write to isolate partner contact PII)
+    match /partner_agencies/{agencyId} {
+      allow get: if isAdmin() && isValidId(agencyId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(agencyId) && isValidPartnerAgency(incoming()) && incoming().id == agencyId;
+      allow update: if isAdmin() && isValidId(agencyId) && isValidPartnerAgency(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'cnpj', 'creci', 'responsibleName', 'phone',
+          'email', 'city', 'commissionRate', 'notes', 'active'
+        ]);
+      allow delete: if isAdmin() && isValidId(agencyId);
     }
 
     // Tasks (Admin full access; brokers strictly scoped to their own tasks)
